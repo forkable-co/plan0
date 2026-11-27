@@ -1,0 +1,312 @@
+<title>Forkable</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" href="assets/forkable-app-icon.svg">
+<link rel="apple-touch-icon" href="assets/forkable-app-icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+  /* VISUAL LANGUAGE (after the Weekling reference): chunky + playful — a floating
+     saturated top bar with a pill nav, one big white rounded panel on cool grey,
+     a huge heavy display heading with a coloured accent dot, bold pill buttons,
+     monospace copy-fields, and big solid-colour cards with tilted sticker badges.
+     Mapped to Forkable: orange card = the company, blue card = the commons.
+     Deliberately single bright-light theme (committed look), all colours explicit.
+     Brand palette (logo pack v1): navy #14213d · orange=company · blue=commons. */
+  :root {
+    --bg: #e8eaf1;
+    --panel: #ffffff;
+    --ink: #14213d;
+    --muted: #5c6678;
+    --navy: #14213d;
+    --navy-2: #1d2c4e;
+    --orange: #f26b1d;
+    --orange-deep: #d6560d;
+    --blue: #1f6fd6;
+    --blue-deep: #1559b8;
+    --line: #e4e7ef;
+    --r-bar: 22px;
+    --r-panel: 30px;
+    --r-card: 26px;
+    --shadow-panel: 0 18px 50px -18px rgba(20,33,61,.22);
+    --shadow-card: 0 16px 34px -14px rgba(20,33,61,.35);
+    --shadow-badge: 0 6px 14px -4px rgba(20,33,61,.4);
+    --font: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { margin: 0; letter-spacing: -.03em; line-height: 1.02; text-wrap: balance; }
+  p { margin: 0; }
+  .mono { font-family: var(--mono); }
+  .dot { color: var(--blue); }
+
+  .shell {
+    max-width: 74rem; margin-inline: auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: clamp(14px, 2.5vw, 26px);
+    display: flex; flex-direction: column; gap: clamp(16px, 2.2vw, 24px);
+  }
+
+  /* ========== TOP BAR (floating navy pill) ========== */
+  .topbar {
+    background: var(--navy); color: #fff; border-radius: var(--r-bar);
+    display: flex; align-items: center; gap: 1rem 1.6rem; flex-wrap: wrap;
+    padding: .85rem clamp(1rem, 2.5vw, 1.5rem);
+    box-shadow: var(--shadow-panel);
+  }
+  .brand { display: flex; align-items: center; gap: .55rem; font-weight: 900; font-size: 1.3rem; letter-spacing: -.04em; color: #fff; }
+  .brand svg { height: 1.7rem; width: auto; display: block; }
+  .nav { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; margin-left: .4rem; }
+  .nav a { color: rgba(255,255,255,.72); text-decoration: none; font-weight: 700; font-size: .92rem; padding: .5rem .85rem; border-radius: 999px; white-space: nowrap; }
+  .nav a:hover { color: #fff; }
+  .nav a.active { background: #fff; color: var(--navy); }
+  .barright { margin-left: auto; display: flex; align-items: center; gap: .6rem; }
+  .coming { display: inline-block; transform: rotate(-4deg); font-family: var(--font); font-weight: 900; font-size: .82rem; letter-spacing: .03em; text-transform: uppercase; color: #fff; background: var(--orange); border-radius: 999px; padding: .5rem .95rem; box-shadow: var(--shadow-badge); }
+
+  /* ========== PANEL ========== */
+  .panel { background: var(--panel); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); padding: clamp(1.4rem, 4vw, 3rem); }
+
+  /* ---- hero ---- */
+  .herotop { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5rem; flex-wrap: wrap; }
+  .eyebrow { font-family: var(--mono); font-size: .76rem; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
+  .eyebrow b { color: var(--orange); } .eyebrow i { font-style: normal; color: var(--blue); }
+  .hero h1 { font-size: clamp(2.6rem, 8vw, 5.2rem); font-weight: 900; margin-top: 1.1rem; }
+  .hero .sub { margin-top: 1.1rem; font-size: clamp(1.05rem, 2.2vw, 1.3rem); color: var(--muted); max-width: 48ch; }
+  .btn { display: inline-flex; align-items: center; gap: .5rem; font-family: var(--font); font-weight: 800; font-size: 1rem; border: none; cursor: pointer; border-radius: 999px; padding: .85rem 1.4rem; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--blue); color: #fff; box-shadow: 0 10px 22px -8px rgba(31,111,214,.7); }
+  .btn.primary:hover { background: var(--blue-deep); }
+  .btn.ghost { background: transparent; color: var(--ink); border: 2px solid var(--line); }
+
+  /* ---- the two entity cards ---- */
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1rem, 2.5vw, 1.5rem); margin-top: clamp(1.8rem, 4vw, 2.6rem); }
+  .card { position: relative; border-radius: var(--r-card); padding: clamp(1.4rem, 3vw, 1.9rem); color: #fff; box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: .9rem; }
+  .card.co { background: var(--orange); }
+  .card.cm { background: var(--blue); }
+  .card .kind { font-family: var(--mono); font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(255,255,255,.82); }
+  .card h3 { font-size: clamp(1.6rem, 4vw, 2.1rem); font-weight: 900; }
+  .card .blurb { color: rgba(255,255,255,.92); font-size: .97rem; }
+  .field { display: flex; align-items: center; gap: .6rem; background: rgba(0,0,0,.18); border-radius: 12px; padding: .6rem .8rem; font-family: var(--mono); font-size: .82rem; }
+  .field .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+  .field .copy { margin-left: auto; background: none; border: none; color: #fff; font-family: var(--font); font-weight: 800; font-size: .82rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; padding: 0; white-space: nowrap; }
+  .pills { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .2rem; }
+  .pills .p { font-weight: 700; font-size: .85rem; padding: .45rem .9rem; border-radius: 999px; }
+  .card.co .p { background: #fff; color: var(--orange-deep); }
+  .card.co .p.outline { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
+  .card.cm .p { background: #fff; color: var(--blue-deep); }
+  .card.cm .p.outline { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
+  /* sticker badges */
+  .badge { position: absolute; top: -14px; font-family: var(--font); font-weight: 800; font-size: .76rem; padding: .4rem .75rem; border-radius: 999px; box-shadow: var(--shadow-badge); white-space: nowrap; }
+  .badge.b1 { right: 1.4rem; transform: rotate(-5deg); }
+  .badge.b2 { right: 5.4rem; transform: rotate(4deg); }
+  .badge.navy { background: var(--navy); color: #fff; }
+  .badge.white { background: #fff; color: var(--navy); }
+  .badge.orange { background: var(--orange); color: #fff; }
+  .badge.blue { background: var(--blue); color: #fff; }
+
+  /* linked-by strip */
+  .linked { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: clamp(1.4rem, 3vw, 2rem); padding-top: 1.3rem; border-top: 1px solid var(--line); }
+  .linked .lab { font-family: var(--mono); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-right: .3rem; }
+  .linked .chip { font-weight: 700; font-size: .86rem; padding: .45rem .9rem; border-radius: 999px; background: var(--bg); color: var(--ink); }
+
+  /* ========== COMMONS PANEL (solid navy) ========== */
+  .commons { background: var(--navy); color: #fff; }
+  .commons .eyebrow { color: rgba(255,255,255,.6); }
+  .commons .eyebrow b { color: var(--orange); } .commons .eyebrow i { color: #5c9bf0; }
+  .commons h2 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 900; margin-top: 1rem; max-width: 18ch; }
+  .commons h2 .u { color: #5c9bf0; }
+  .commons .sub { margin-top: 1.1rem; color: rgba(255,255,255,.82); max-width: 52ch; font-size: 1.05rem; }
+  .cfacts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: clamp(1.6rem, 4vw, 2.4rem); }
+  .cfact { background: var(--navy-2); border-radius: 18px; padding: 1.2rem 1.3rem; }
+  .cfact .k { font-weight: 900; font-size: 1.35rem; }
+  .cfact.o .k { color: var(--orange); } .cfact.b .k { color: #5c9bf0; } .cfact.w .k { color: #fff; }
+  .cfact .v { color: rgba(255,255,255,.78); font-size: .9rem; margin-top: .3rem; }
+
+  /* ========== GUARDRAILS PANEL (white) ========== */
+  .guards h2 { font-size: clamp(1.8rem, 4.5vw, 2.6rem); font-weight: 900; }
+  .guards .sub { color: var(--muted); margin-top: .6rem; max-width: 46ch; }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: clamp(1.6rem, 4vw, 2.2rem); }
+  .rule { background: var(--bg); border-radius: 18px; padding: 1.2rem 1.3rem; display: flex; flex-direction: column; gap: .5rem; align-items: flex-start; }
+  .rule .tag { font-family: var(--mono); font-weight: 700; font-size: .76rem; letter-spacing: .03em; padding: .35rem .7rem; border-radius: 999px; }
+  .rule.r1 .tag { background: #fbe5d6; color: var(--orange-deep); }
+  .rule.r2 .tag { background: #d9e6fb; color: var(--blue-deep); }
+  .rule.r3 .tag { background: var(--navy); color: #fff; }
+  .rule.r4 .tag { background: #fff; color: var(--navy); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .rule p { color: var(--ink); font-size: .98rem; }
+  .rule p b { font-weight: 800; }
+
+  /* ========== FOOTER ========== */
+  .footer { background: var(--navy); color: rgba(255,255,255,.72); border-radius: var(--r-bar); padding: clamp(1.3rem, 3vw, 1.9rem) clamp(1.3rem, 3vw, 2rem); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: center; box-shadow: var(--shadow-panel); }
+  .footer .note { font-family: var(--mono); font-size: .8rem; line-height: 1.7; max-width: 60ch; }
+  .footer .note b { color: #fff; font-weight: 700; }
+  .footer .fmeta { font-family: var(--mono); font-size: .76rem; display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
+  .footer .fmeta .s { color: rgba(255,255,255,.25); }
+
+  @media (max-width: 760px) {
+    .cards, .cfacts, .rules { grid-template-columns: 1fr; }
+    .barright { width: 100%; margin-left: 0; }
+    .nav { order: 3; width: 100%; }
+  }
+</style>
+
+<div class="shell">
+
+  <!-- ===== TOP BAR ===== -->
+  <div class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 128.1 168.1" role="img" aria-label="Forkable">
+        <g transform="translate(24.048,24.048) translate(-20,-4)">
+          <path d="M50.81 68.81 L36 54 V24" fill="none" stroke="#f26b1d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M69.19 68.81 L84 54 V24" fill="none" stroke="#1f6fd6" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M60 114 V91" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round"/>
+          <circle cx="36" cy="20" r="12" fill="#f26b1d"/>
+          <circle cx="84" cy="20" r="12" fill="#1f6fd6"/>
+          <circle cx="60" cy="78" r="10" fill="none" stroke="currentColor" stroke-width="6"/>
+        </g>
+      </svg>
+      Forkable
+    </div>
+    <nav class="nav">
+      <a href="#overview" class="active">Overview</a>
+      <a href="#entities">The two entities</a>
+      <a href="#commons">The commons</a>
+      <a href="#status">Status</a>
+    </nav>
+    <div class="barright">
+      <span class="coming">Coming soon!</span>
+    </div>
+  </div>
+
+  <!-- ===== HERO + ENTITY CARDS ===== -->
+  <section class="panel" id="overview">
+    <div class="herotop">
+      <div class="hero">
+        <div class="eyebrow">// health <b>&amp;</b> social sector <i>·</i> Aotearoa New Zealand</div>
+        <h1>Open by design<span class="dot">.</span></h1>
+        <p class="sub">Forkable builds the open-source software the sector depends on — then splits the company that <b>runs</b> it from the commons that <b>guards</b> it, so no single vendor can ever lock anyone in.</p>
+      </div>
+      <a href="#entities" class="btn primary">See the structure →</a>
+    </div>
+
+    <div class="cards" id="entities">
+      <!-- COMPANY -->
+      <div class="card co">
+        <span class="badge white b1">Ltd</span>
+        <span class="badge navy b2">for-profit</span>
+        <div class="kind">Trading company</div>
+        <h3>Forkable Ltd</h3>
+        <p class="blurb">Earns the revenue that pays the team and funds the commons. Owns no part of the code — it runs on the same open licence as everyone else.</p>
+        <div class="field">
+          <span class="txt">Forkable Ltd · NZBN pending</span>
+          <button class="copy" data-copy="Forkable Ltd">Copy</button>
+        </div>
+        <div class="pills">
+          <span class="p">Hosting</span>
+          <span class="p">Support</span>
+          <span class="p outline">Consulting</span>
+          <span class="p outline">Sovereign deploys</span>
+        </div>
+      </div>
+
+      <!-- COMMONS -->
+      <div class="card cm">
+        <span class="badge white b1">MPL-2.0</span>
+        <span class="badge navy b2">no CLA</span>
+        <div class="kind">Project society</div>
+        <h3>Forkable Foundation</h3>
+        <p class="blurb">Guards the software for the sector. Member-governed with an independent majority; holds the name, the marks and the roadmap.</p>
+        <div class="field">
+          <span class="txt">SPDX-License-Identifier: MPL-2.0</span>
+          <button class="copy" data-copy="MPL-2.0">Copy</button>
+        </div>
+        <div class="pills">
+          <span class="p">Roadmap</span>
+          <span class="p">Trademarks</span>
+          <span class="p outline">Grants</span>
+          <span class="p outline">Community</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="linked">
+      <span class="lab">Linked by</span>
+      <span class="chip">Open licence</span>
+      <span class="chip">Sponsorship</span>
+      <span class="chip">One member seat</span>
+      <span class="chip">Market-rate work</span>
+      <span class="chip">— not ownership</span>
+    </div>
+  </section>
+
+  <!-- ===== COMMONS ===== -->
+  <section class="panel commons" id="commons">
+    <div class="eyebrow">// the commons</div>
+    <h2>The code can never be <span class="u">quietly closed.</span></h2>
+    <p class="sub">Everything is released through the Foundation under MPL-2.0 — forkable by anyone, including rivals. Contributors keep their own copyright through a developer sign-off, with no CLA, so no one can relicense the commons behind the sector's back.</p>
+    <div class="cfacts">
+      <div class="cfact o"><div class="k">MPL-2.0</div><div class="v">Weak copyleft: improvements flow back without scaring cautious buyers.</div></div>
+      <div class="cfact b"><div class="k">DCO, no CLA</div><div class="v">Copyright stays with contributors — the defence against a rug-pull.</div></div>
+      <div class="cfact w"><div class="k">Equal terms</div><div class="v">The trademark policy binds every member alike, the company included.</div></div>
+    </div>
+  </section>
+
+  <!-- ===== GUARDRAILS ===== -->
+  <section class="panel guards" id="status">
+    <h2>What keeps it honest<span class="dot">.</span></h2>
+    <p class="sub">The guardrails that make the structure trustworthy — and keep charity status open from day one.</p>
+    <div class="rules">
+      <div class="rule r1">
+        <span class="tag">no_private_benefit</span>
+        <p>The Foundation exists for public benefit — <b>never to privately advantage the company or its founders.</b></p>
+      </div>
+      <div class="rule r2">
+        <span class="tag">independent_majority</span>
+        <p>Governance is <b>sector-led</b>, with vote and seat caps so no single organisation can take control.</p>
+      </div>
+      <div class="rule r3">
+        <span class="tag">open_by_default</span>
+        <p>Minutes, finances and roadmap decisions are <b>published</b>; related-party dealings are at market rates and disclosed.</p>
+      </div>
+      <div class="rule r4">
+        <span class="tag">data_sovereignty</span>
+        <p>Built with the sector, with <b>Māori data-governance</b> principles designed in from the start.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="footer">
+    <div class="note"><b># this is a placeholder.</b><br>Forkable is in formation. The structure is a working draft under legal review, “Forkable Foundation” is a provisional name — a reference point, not a launched service, and not legal or tax advice.</div>
+    <div class="fmeta">
+      <span>© 2026 Forkable</span><span class="s">·</span>
+      <span>forkable.co</span><span class="s">·</span>
+      <span>MPL-2.0</span><span class="s">·</span>
+      <span>Aotearoa NZ</span>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var txt = b.getAttribute('data-copy') || '';
+      var done = function () { var o = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = o; }, 1400); };
+      try {
+        navigator.clipboard.writeText(txt).then(done, function () {
+          var r = document.createRange(); r.selectNodeContents(b.previousElementSibling);
+          var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); done();
+        });
+      } catch (e) { /* no-op */ }
+    });
+  });
+</script>

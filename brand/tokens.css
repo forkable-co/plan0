@@ -1,0 +1,46 @@
+/* Forkable brand tokens — import or copy the :root blocks into a page.
+   Palette from the logo pack (v1, Nov 2026). See colors.md / type.md. */
+
+:root {
+  /* brand */
+  --fk-ink: #14213d;       /* navy */
+  --fk-company: #f26b1d;   /* orange — trading company */
+  --fk-commons: #1f6fd6;   /* blue — the commons / Foundation */
+
+  /* neutrals (light) */
+  --fk-paper: #f5f7fa;
+  --fk-surface: #ffffff;
+  --fk-muted: #5a6478;
+  --fk-line: #dde2ec;
+  --fk-company-soft: #fdeadd;
+  --fk-commons-soft: #e4eefb;
+
+  /* type */
+  --fk-font: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fk-ink: #e8ecf5;
+    --fk-company: #ff8a46;
+    --fk-commons: #5c9bf0;
+    --fk-paper: #0d1322;
+    --fk-surface: #141b2d;
+    --fk-muted: #9aa4bd;
+    --fk-line: #273044;
+    --fk-company-soft: #2a1b12;
+    --fk-commons-soft: #141f33;
+  }
+}
+
+:root[data-theme="dark"] {
+  --fk-ink: #e8ecf5;
+  --fk-company: #ff8a46;
+  --fk-commons: #5c9bf0;
+  --fk-paper: #0d1322;
+  --fk-surface: #141b2d;
+  --fk-muted: #9aa4bd;
+  --fk-line: #273044;
+  --fk-company-soft: #2a1b12;
+  --fk-commons-soft: #141f33;
+}

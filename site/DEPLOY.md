@@ -1,0 +1,77 @@
+# Deploying the forkable.co placeholder — Cloudflare Pages
+
+The site is **fully static** — no build step, no backend. The publish root is this
+`site/` directory:
+
+```
+site/
+  index.html
+  assets/forkable-app-icon.svg
+```
+
+Only external dependency is Google Fonts (Figtree + JetBrains Mono) over HTTPS.
+Deploy config lives in `../wrangler.toml` (`pages_build_output_dir = "site"`).
+
+## What you need
+
+| Thing | Why | Who |
+| --- | --- | --- |
+| A **Cloudflare account** (free) | Hosts the Pages project + DNS | You create it |
+| **Node.js** + `wrangler` CLI | Runs the deploy | Installed locally |
+| `wrangler login` (browser auth) | Authorises the CLI to your account | You (one-time) |
+| **Gandi login** | Switch nameservers to Cloudflare | You |
+
+The deploy and all DNS/account steps need your logins, so you run them — this repo
+provides the config and exact commands.
+
+## 1. Local preview (fish)
+
+```fish
+cd /home/alex/projects/forkable/site
+python3 -m http.server 8080
+# open http://localhost:8080
+```
+
+## 2. Install wrangler + log in (one-time)
+
+```fish
+npm install -g wrangler
+wrangler login            # opens a browser to authorise your Cloudflare account
+```
+
+## 3. Deploy
+
+From the repo root (where `wrangler.toml` is):
+
+```fish
+cd /home/alex/projects/forkable
+wrangler pages deploy
+```
+
+First run creates the `forkable` Pages project and returns a live
+`https://forkable.pages.dev` URL. Re-run the same command after any edit to publish
+a new version.
+
+## 4. Point forkable.co at it (domain is on Gandi)
+
+The apex domain can't use a CNAME, so let **Cloudflare run the DNS** while
+registration stays at Gandi:
+
+1. Cloudflare dashboard → **Add a site** → `forkable.co`. Cloudflare scans and
+   imports the existing DNS records (check they look right before continuing).
+2. Cloudflare shows **two nameservers** (e.g. `xxx.ns.cloudflare.com`).
+3. In **Gandi** → the domain → **Nameservers** → replace Gandi's with those two
+   Cloudflare nameservers. Registration and ownership stay at Gandi; only DNS
+   hosting moves. Reversible.
+4. Wait for activation (usually minutes, up to a few hours). Cloudflare emails you.
+5. Cloudflare → **Workers & Pages** → `forkable` → **Custom domains** → add
+   `forkable.co` and `www.forkable.co`. Records are created automatically now that
+   DNS is on Cloudflare, and HTTPS certs are issued for you.
+
+## Notes
+
+- **No git remote required** — this is direct-upload deploy. Add a git-connected
+  Pages project later only if you want auto-publish on push.
+- **Fonts:** currently Google Fonts CDN. To drop the third-party request later,
+  self-host the two woff2 files under `assets/` and swap the `<link>` for a local
+  `@font-face`. Brand face is Figtree (see `../brand/type.md`).

@@ -1,0 +1,5 @@
+# Cloudflare Pages config for the forkable.co placeholder site.
+# With pages_build_output_dir set, `wrangler pages deploy` (no args) just works.
+name = "forkable"
+pages_build_output_dir = "site"
+compatibility_date = "2026-11-28"

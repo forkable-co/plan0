@@ -1,0 +1,19 @@
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# Local env / secrets — never commit
+.env
+.env.*
+*.local
+secrets*.json
+
+# Build / dependency output
+node_modules/
+dist/
+build/
+.cache/
