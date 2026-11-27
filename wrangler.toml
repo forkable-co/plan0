@@ -1,5 +1,11 @@
 # Cloudflare Pages config for the forkable.co placeholder site.
-# With pages_build_output_dir set, `wrangler pages deploy` (no args) just works.
+#
+#   Deploy (production):  ./scripts/deploy.sh
+#   Equivalent:           npx wrangler pages deploy --branch main --commit-dirty=true
+#
+# pages_build_output_dir lets the deploy command find site/ with no path argument.
+# --branch main targets the PRODUCTION deployment; a bare deploy from a non-main
+# git branch (this repo works on feat/org-collateral) lands on a preview URL.
 name = "forkable"
 pages_build_output_dir = "site"
 compatibility_date = "2026-11-28"

@@ -41,16 +41,22 @@ wrangler login            # opens a browser to authorise your Cloudflare account
 
 ## 3. Deploy
 
-From the repo root (where `wrangler.toml` is):
+The `forkable` Pages project already exists (created once with `--force`, because
+the current wrangler tries to steer new projects into Workers). Deploy the `site/`
+folder to **production**:
 
 ```fish
-cd /home/alex/projects/forkable
-wrangler pages deploy
+./scripts/deploy.sh
 ```
 
-First run creates the `forkable` Pages project and returns a live
-`https://forkable.pages.dev` URL. Re-run the same command after any edit to publish
-a new version.
+That wraps `npx wrangler pages deploy --branch main --commit-dirty=true`. Live at:
+
+- **Production: https://forkable-6wm.pages.dev**
+- Each deploy also prints a unique `<hash>.forkable-6wm.pages.dev` preview URL.
+
+`--branch main` is required: this repo's working branch is `feat/org-collateral`, and
+a bare `wrangler pages deploy` would publish to a *preview* URL, not production.
+Re-run the script after any edit to `site/`.
 
 ## 4. Point forkable.co at it (domain is on Gandi)
 
