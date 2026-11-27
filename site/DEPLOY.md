@@ -57,16 +57,22 @@ a new version.
 The apex domain can't use a CNAME, so let **Cloudflare run the DNS** while
 registration stays at Gandi:
 
-1. Cloudflare dashboard → **Add a site** → `forkable.co`. Cloudflare scans and
-   imports the existing DNS records (check they look right before continuing).
-2. Cloudflare shows **two nameservers** (e.g. `xxx.ns.cloudflare.com`).
-3. In **Gandi** → the domain → **Nameservers** → replace Gandi's with those two
-   Cloudflare nameservers. Registration and ownership stay at Gandi; only DNS
+1. Cloudflare dashboard → **Domains** → **Onboard a domain**. Enter `forkable.co`,
+   let the DNS quick-scan import your current Gandi records, **Continue**, then pick
+   the **Free** plan.
+2. Review the imported records, then Cloudflare shows your **two assigned
+   nameservers** (e.g. `xxx.ns.cloudflare.com`). They're fixed — you can't choose
+   them; you can find them again later on the zone **Overview** page.
+3. In **Gandi** → the domain → **Nameservers**: first **turn off DNSSEC** if it's on
+   (otherwise resolution breaks), then replace Gandi's nameservers with Cloudflare's
+   two — **copied exactly**. Registration and ownership stay at Gandi; only DNS
    hosting moves. Reversible.
-4. Wait for activation (usually minutes, up to a few hours). Cloudflare emails you.
-5. Cloudflare → **Workers & Pages** → `forkable` → **Custom domains** → add
-   `forkable.co` and `www.forkable.co`. Records are created automatically now that
-   DNS is on Cloudflare, and HTTPS certs are issued for you.
+4. Wait for activation — usually minutes, up to ~24h. The domain shows **Active** on
+   the Domains page and Cloudflare emails you.
+5. Cloudflare → **Workers & Pages** → `forkable` project → **Custom domains** →
+   **Set up a domain** → enter `forkable.co`, **Continue**; repeat for
+   `www.forkable.co`. Now that DNS is on Cloudflare it creates the CNAME and issues
+   the HTTPS certs for you automatically.
 
 ## Notes
 
