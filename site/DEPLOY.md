@@ -1,16 +1,21 @@
 # Deploying the forkable.co placeholder — Cloudflare Pages
 
-The site is **fully static** — no build step, no backend. The publish root is this
-`site/` directory:
+The site is static (no build step). The publish root is this `site/` directory;
+the only server-side code is **one Cloudflare Pages Function** that handles the
+contact form (see "Contact form" below):
 
 ```
-site/
+site/                      ← pages_build_output_dir (static assets)
   index.html
-  assets/forkable-app-icon.svg
+  assets/…
+functions/                 ← Pages Functions (repo root, compiled by Pages)
+  api/enquiry.js           → POST /api/enquiry
 ```
 
-Only external dependency is Google Fonts (Figtree + JetBrains Mono) over HTTPS.
+External dependency is Google Fonts (Figtree + Albert Sans) over HTTPS.
 Deploy config lives in `../wrangler.toml` (`pages_build_output_dir = "site"`).
+`functions/` sits at the repo root, beside `site/`, and Cloudflare Pages picks it
+up automatically on deploy — no extra config.
 
 ## What you need
 
@@ -79,6 +84,59 @@ registration stays at Gandi:
    **Set up a domain** → enter `forkable.co`, **Continue**; repeat for
    `www.forkable.co`. Now that DNS is on Cloudflare it creates the CNAME and issues
    the HTTPS certs for you automatically.
+
+## 5. Contact form (all Cloudflare, free, no mailbox)
+
+The enquiry form on the page POSTs to the `functions/api/enquiry.js` Pages Function,
+which sends each message as email via **Cloudflare Email Service**. You do **not**
+need a mailbox or mailserver on `forkable.co` — enquiries are delivered to an inbox
+you already own (e.g. your personal address). On the **Workers Free** plan, sending
+to a *verified* destination address is free and doesn't count against any quota.
+
+Until this is set up the form still works: it falls back to opening the visitor's
+email app via `mailto:` (and the static artifact preview always uses that fallback,
+since it has no Function).
+
+**One-time setup — all in the Cloudflare dashboard (DNS already on Cloudflare):**
+
+1. **Receive mail at `hello@forkable.co`** (also fixes the `mailto:` links, which
+   bounce until this exists) — **Email** → **Email Routing**:
+   - **Onboard** `forkable.co` (adds MX + SPF + DKIM automatically; existing
+     non-Cloudflare MX records block onboarding).
+   - **Destination addresses** → add `alex@robot5x.com` → click **Verify** in the
+     email Cloudflare sends. *(This verified address is also what makes form sends
+     free on the Free plan.)*
+   - **Routing rules** → custom address `hello` → **Send to** `alex@robot5x.com`.
+2. **Let the domain send** — **Compute (Workers)** → **Email Service** →
+   **Email Sending** → **Onboard domain** `forkable.co` (adds the `cf-bounce.*`
+   DNS records automatically; ~5–15 min to verify).
+3. **API token** — **My Profile** → **API Tokens** → **Create Token** →
+   **Create Custom Token** → **Get started**. Add one permission row:
+   **Account** · **Email Sending** · **Edit** (Cloudflare docs name it
+   "Email Sending: Edit"). **Account Resources** → Include → your account.
+   Continue → **Create Token** → copy the secret (shown once).
+   *Note: the `Email Sending` permission only appears in the dropdown after
+   step 2 (the account must be onboarded/entitled for Email Sending).*
+4. **Set the Function's config.** The secret goes in the dashboard; the three
+   non-secret vars live in `../wrangler.toml` under `[vars]`.
+
+   > **Why the split:** a `wrangler pages deploy` treats `wrangler.toml` as the
+   > source of truth for plain-text vars and **wipes any set in the dashboard**
+   > on every deploy. Secrets are exempt. So Text vars set only in the dashboard
+   > silently vanish — put them in `wrangler.toml` instead.
+
+   | Name | Value | Where |
+   | --- | --- | --- |
+   | `CF_EMAIL_TOKEN` | the token from step 3 | Pages → Settings → **Variables and secrets**, type **Secret** |
+   | `CF_ACCOUNT_ID` | account id (`wrangler whoami`) | `wrangler.toml` `[vars]` |
+   | `ENQUIRY_FROM` | e.g. `enquiries@forkable.co` (on the onboarded domain) | `wrangler.toml` `[vars]` |
+   | `ENQUIRY_TO` | the verified destination from step 1 | `wrangler.toml` `[vars]` |
+
+5. **Re-deploy** (`./scripts/deploy.sh`) so the Function picks up the vars, then
+   submit a test enquiry from the live site and confirm it lands in your inbox.
+
+If any var is missing the Function returns a clean error and the form falls back to
+`mailto:`, so a half-finished setup never looks broken to a visitor.
 
 ## Notes
 

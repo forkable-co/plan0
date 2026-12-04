@@ -9,3 +9,13 @@
 name = "forkable"
 pages_build_output_dir = "site"
 compatibility_date = "2026-11-28"
+
+# Non-secret config for the contact-form Function (functions/api/enquiry.js).
+# These MUST live here, not only in the dashboard: a `wrangler pages deploy`
+# treats this file as the source of truth for plain-text vars and wipes
+# dashboard-set ones on each deploy (secrets are exempt). The CF_EMAIL_TOKEN
+# secret therefore stays a dashboard Secret and is NOT committed here.
+[vars]
+CF_ACCOUNT_ID = "373fc7cf28aca33c4a26f44450260cfd"
+ENQUIRY_FROM = "enquiries@forkable.co"
+ENQUIRY_TO = "alex@robot5x.com"
