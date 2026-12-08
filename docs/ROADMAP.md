@@ -25,7 +25,7 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 - [x] **v1** Grants/share UI — grant/revoke viewer/editor/owner
 - [x] **v1** Groups/teams (create, members, grant to a team)
 - [x] **v1** Scoped guest sharing (grant a person or team on a space/page)
-- [ ] **v1** Private pages (page-level restriction beyond space inheritance)
+- [x] **v1** Private pages (page-level restriction beyond space inheritance)
 - [ ] later Audit log; differential tests vs SpiceDB; authz caching
 
 ## 3. Core content (the planning hub)

@@ -238,6 +238,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pages/{page_id}/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a page private or public. Requires `edit` on the page. Making a page
+         *     private stops it inheriting view/edit from the space; space managers (owner /
+         *     org admin) still reach it, so governance access is never lost.
+         */
+        put: operations["set_privacy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/search": {
         parameters: {
             query?: never;
@@ -435,6 +456,11 @@ export interface components {
             body: string;
             /** Format: uuid */
             id: string;
+            /**
+             * @description When true, the page does not inherit view/edit from its space; only
+             *     direct grants and space managers reach it.
+             */
+            is_private: boolean;
             /** Format: uuid */
             space_id: string;
             /** Format: uuid */
@@ -447,6 +473,9 @@ export interface components {
             /** Format: uuid */
             space_id: string;
             title: string;
+        };
+        SetPrivacy: {
+            is_private: boolean;
         };
         SignupReq: {
             display_name: string;
@@ -1264,6 +1293,50 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_privacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Page id */
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPrivacy"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -853,6 +853,58 @@
         }
       }
     },
+    "/v1/pages/{page_id}/privacy": {
+      "put": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Mark a page private or public. Requires `edit` on the page. Making a page\nprivate stops it inheriting view/edit from the space; space managers (owner /\norg admin) still reach it, so governance access is never lost.",
+        "operationId": "set_privacy",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "description": "Page id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPrivacy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/search": {
       "get": {
         "tags": [
@@ -1487,7 +1539,8 @@
           "tenant_id",
           "space_id",
           "title",
-          "body"
+          "body",
+          "is_private"
         ],
         "properties": {
           "body": {
@@ -1496,6 +1549,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_private": {
+            "type": "boolean",
+            "description": "When true, the page does not inherit view/edit from its space; only\ndirect grants and space managers reach it."
           },
           "space_id": {
             "type": "string",
@@ -1528,6 +1585,17 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "SetPrivacy": {
+        "type": "object",
+        "required": [
+          "is_private"
+        ],
+        "properties": {
+          "is_private": {
+            "type": "boolean"
           }
         }
       },

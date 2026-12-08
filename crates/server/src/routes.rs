@@ -51,6 +51,7 @@ pub fn build_router(
             "/v1/pages/{page_id}",
             put(pages::update_page).delete(pages::delete_page),
         )
+        .route("/v1/pages/{page_id}/privacy", put(pages::set_privacy))
         .route("/v1/spaces/{space_id}", delete(spaces::delete_space))
         .route("/v1/members", get(members::list_members).post(members::add_member))
         .route("/v1/members/{user_id}", delete(members::remove_member))
@@ -186,6 +187,29 @@ mod tests {
             pages.as_array().unwrap().iter().any(|p| p["body"] == json!("# updated")),
             "page body should be updated"
         );
+
+        // Privacy toggles through the real column; the admin (space manager)
+        // still sees a private page. Engine tests cover the hiding of non-managers.
+        let priv_resp = server
+            .put(&format!("/v1/pages/{page_id}/privacy"))
+            .json(&json!({ "is_private": true }))
+            .await;
+        priv_resp.assert_status(StatusCode::OK);
+        assert_eq!(priv_resp.json::<Value>()["is_private"], json!(true));
+        let pages: Value = server.get(&pages_path).await.json();
+        assert!(
+            pages
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["id"] == json!(page_id) && p["is_private"] == json!(true)),
+            "admin still sees the private page, flagged private"
+        );
+        server
+            .put(&format!("/v1/pages/{page_id}/privacy"))
+            .json(&json!({ "is_private": false }))
+            .await
+            .assert_status(StatusCode::OK);
 
         // Grant a viewer on the space, see it listed, then revoke it.
         let guest = Uuid::new_v4();

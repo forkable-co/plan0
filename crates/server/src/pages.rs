@@ -20,6 +20,14 @@ pub struct Page {
     space_id: Uuid,
     title: String,
     body: String,
+    /// When true, the page does not inherit view/edit from its space; only
+    /// direct grants and space managers reach it.
+    is_private: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetPrivacy {
+    is_private: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -57,7 +65,7 @@ pub async fn create_page(
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let page = sqlx::query_as::<_, Page>(
         "insert into pages (tenant_id, space_id, title, body) values ($1, $2, $3, $4) \
-         returning id, tenant_id, space_id, title, body",
+         returning id, tenant_id, space_id, title, body, is_private",
     )
     .bind(u.tenant_id)
     .bind(space_id)
@@ -99,7 +107,8 @@ pub async fn list_pages(
 
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let all = sqlx::query_as::<_, Page>(
-        "select id, tenant_id, space_id, title, body from pages where space_id = $1 order by title",
+        "select id, tenant_id, space_id, title, body, is_private from pages \
+         where space_id = $1 order by title",
     )
     .bind(space_id)
     .fetch_all(&mut *tx)
@@ -137,10 +146,44 @@ pub async fn update_page(
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let updated = sqlx::query_as::<_, Page>(
         "update pages set title = $1, body = $2 where id = $3 \
-         returning id, tenant_id, space_id, title, body",
+         returning id, tenant_id, space_id, title, body, is_private",
     )
     .bind(&req.title)
     .bind(&req.body)
+    .bind(page_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    updated.map(Json).ok_or(AppError::NotFound)
+}
+
+/// Mark a page private or public. Requires `edit` on the page. Making a page
+/// private stops it inheriting view/edit from the space; space managers (owner /
+/// org admin) still reach it, so governance access is never lost.
+#[utoipa::path(
+    put, path = "/v1/pages/{page_id}/privacy", request_body = SetPrivacy, tag = "pages",
+    params(("page_id" = Uuid, Path, description = "Page id")),
+    responses((status = 200, body = Page), (status = 401), (status = 403), (status = 404))
+)]
+pub async fn set_privacy(
+    State(state): State<AppState>,
+    session: Session,
+    Path(page_id): Path<Uuid>,
+    Json(req): Json<SetPrivacy>,
+) -> Result<Json<Page>, AppError> {
+    let u = require_user(&session).await?;
+    let page = ObjectRef::new(ObjType::Page, page_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "edit", page).await? {
+        return Err(AppError::Forbidden);
+    }
+
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let updated = sqlx::query_as::<_, Page>(
+        "update pages set is_private = $1 where id = $2 \
+         returning id, tenant_id, space_id, title, body, is_private",
+    )
+    .bind(req.is_private)
     .bind(page_id)
     .fetch_optional(&mut *tx)
     .await?;
