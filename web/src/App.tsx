@@ -19,6 +19,7 @@ type Auth = components["schemas"]["AuthResponse"];
 type Member = components["schemas"]["Member"];
 type GrantRow = components["schemas"]["GrantRow"];
 type Card = components["schemas"]["Card"];
+type Comment = components["schemas"]["Comment"];
 
 export function App() {
   const [me, setMe] = useState<Auth | null>(null);
@@ -407,6 +408,7 @@ function PageDetail({
           </button>
         </>
       )}
+      {!editing && <Comments pageId={page.id} />}
       {!editing && <SharePanel objectType="page" objectId={page.id} />}
       {err && <div className="err">{err}</div>}
     </div>
@@ -679,6 +681,73 @@ function CardChip({ card, onDelete }: { card: Card; onDelete: () => void }) {
       >
         ×
       </button>
+    </div>
+  );
+}
+
+function Comments({ pageId }: { pageId: string }) {
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [body, setBody] = useState("");
+
+  async function load() {
+    const { data } = await api.GET("/v1/pages/{page_id}/comments", {
+      params: { path: { page_id: pageId } },
+    });
+    if (data) setComments(data);
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageId]);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (!body.trim()) return;
+    const { error } = await api.POST("/v1/pages/{page_id}/comments", {
+      params: { path: { page_id: pageId } },
+      body: { body },
+    });
+    if (!error) {
+      setBody("");
+      load();
+    }
+  }
+  async function del(id: string) {
+    await api.DELETE("/v1/comments/{comment_id}", {
+      params: { path: { comment_id: id } },
+    });
+    load();
+  }
+
+  return (
+    <div className="card">
+      <h2>Comments</h2>
+      <ul>
+        {comments.map((c) => (
+          <li key={c.id} style={{ cursor: "default", display: "block" }}>
+            <span className="muted">
+              {c.author_name} · {c.created_at.slice(0, 16).replace("T", " ")}
+            </span>
+            <div>
+              {c.body}{" "}
+              <button className="ghost chip-x" onClick={() => del(c.id)}>
+                ×
+              </button>
+            </div>
+          </li>
+        ))}
+        {comments.length === 0 && <li className="muted">No comments yet.</li>}
+      </ul>
+      <form onSubmit={add} className="row">
+        <div style={{ flex: 3 }}>
+          <input
+            placeholder="Add a comment…"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </div>
+        <button type="submit">Comment</button>
+      </form>
     </div>
   );
 }
