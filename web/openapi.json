@@ -630,6 +630,42 @@
         }
       }
     },
+    "/v1/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchResult"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/spaces": {
       "get": {
         "tags": [
@@ -1184,6 +1220,27 @@
           }
         }
       },
+      "SearchResult": {
+        "type": "object",
+        "required": [
+          "page_id",
+          "space_id",
+          "title"
+        ],
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "SignupReq": {
         "type": "object",
         "required": [
@@ -1301,6 +1358,10 @@
     {
       "name": "comments",
       "description": "Page comments"
+    },
+    {
+      "name": "search",
+      "description": "Search"
     }
   ]
 }

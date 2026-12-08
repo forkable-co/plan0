@@ -9,7 +9,7 @@ use tower_sessions_sqlx_store::PostgresStore;
 use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
-use crate::{auth, cards, comments, grants, members, pages, spaces};
+use crate::{auth, cards, comments, grants, members, pages, search, spaces};
 use utoipa::OpenApi;
 
 /// Build the full application router, including the session layer.
@@ -67,6 +67,7 @@ pub fn build_router(
             get(comments::list_comments).post(comments::create_comment),
         )
         .route("/v1/comments/{comment_id}", delete(comments::delete_comment))
+        .route("/v1/search", get(search::search))
         .route(
             "/v1/grants",
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
@@ -288,6 +289,17 @@ mod tests {
             .delete(&format!("/v1/comments/{comment_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
+
+        // Search finds the page by title.
+        let results: Value = server
+            .get("/v1/search")
+            .add_query_param("q", "Welcome")
+            .await
+            .json();
+        assert!(
+            results.as_array().unwrap().iter().any(|r| r["page_id"] == json!(page_id)),
+            "search should find the page"
+        );
 
         // Delete the page, then the whole space.
         server
