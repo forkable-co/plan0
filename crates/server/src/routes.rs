@@ -6,7 +6,7 @@ use tower_sessions::{MemoryStore, SessionManagerLayer};
 
 use crate::AppState;
 use crate::error::AppError;
-use crate::{auth, spaces};
+use crate::{auth, grants, pages, spaces};
 
 /// Build the full application router, including the session layer.
 ///
@@ -21,6 +21,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/auth/logout", post(auth::logout))
         .route("/v1/auth/me", get(auth::me))
         .route("/v1/spaces", get(spaces::list_spaces).post(spaces::create_space))
+        .route(
+            "/v1/spaces/{space_id}/pages",
+            get(pages::list_pages).post(pages::create_page),
+        )
+        .route(
+            "/v1/grants",
+            get(grants::list_grants).post(grants::grant).delete(grants::revoke),
+        )
         .with_state(state)
         .layer(sessions)
 }
@@ -73,22 +81,69 @@ mod tests {
 
         // As admin, creating a space succeeds (manage on org).
         let slug = format!("s{}", Uuid::new_v4().simple());
-        server
+        let created = server
             .post("/v1/spaces")
             .json(&json!({ "slug": slug, "name": "General" }))
-            .await
-            .assert_status(StatusCode::CREATED);
+            .await;
+        created.assert_status(StatusCode::CREATED);
+        let space: Value = created.json();
+        let space_id = space["id"].as_str().unwrap().to_string();
 
-        // And it is visible to the creator.
+        // It is visible to the creator.
         let resp = server.get("/v1/spaces").await;
         resp.assert_status_ok();
         let spaces: Value = resp.json();
-        let found = spaces
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|s| s["slug"] == serde_json::Value::String(slug.clone()));
-        assert!(found, "created space should be listed");
+        assert!(
+            spaces.as_array().unwrap().iter().any(|s| s["slug"] == json!(slug)),
+            "created space should be listed"
+        );
+
+        // Create a page in the space (requires space edit) and see it listed.
+        let pages_path = format!("/v1/spaces/{space_id}/pages");
+        server
+            .post(&pages_path)
+            .json(&json!({ "title": "Welcome", "body": "# hi" }))
+            .await
+            .assert_status(StatusCode::CREATED);
+        let resp = server.get(&pages_path).await;
+        resp.assert_status_ok();
+        let pages: Value = resp.json();
+        assert!(
+            pages.as_array().unwrap().iter().any(|p| p["title"] == json!("Welcome")),
+            "created page should be listed"
+        );
+
+        // Grant a viewer on the space, see it listed, then revoke it.
+        let guest = Uuid::new_v4();
+        server
+            .post("/v1/grants")
+            .json(&json!({
+                "object_type": "space", "object_id": space_id,
+                "relation": "viewer", "user_id": guest
+            }))
+            .await
+            .assert_status(StatusCode::CREATED);
+        let resp = server
+            .get("/v1/grants")
+            .add_query_param("object_type", "space")
+            .add_query_param("object_id", space_id.as_str())
+            .await;
+        resp.assert_status_ok();
+        let grants: Value = resp.json();
+        assert!(
+            grants.as_array().unwrap().iter().any(|g| {
+                g["relation"] == json!("viewer") && g["subject_id"] == json!(guest.to_string())
+            }),
+            "granted viewer should be listed"
+        );
+        server
+            .delete("/v1/grants")
+            .json(&json!({
+                "object_type": "space", "object_id": space_id,
+                "relation": "viewer", "user_id": guest
+            }))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
         Ok(())
     }
 }

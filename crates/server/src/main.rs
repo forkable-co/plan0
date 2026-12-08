@@ -3,6 +3,8 @@ mod authz;
 mod config;
 mod db;
 mod error;
+mod grants;
+mod pages;
 mod routes;
 mod spaces;
 

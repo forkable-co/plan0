@@ -46,6 +46,12 @@ pub fn rule(typ: ObjType, perm: &str) -> Rule {
             direct: &["editor"],
             via: &[("parent", "edit")],
         },
+        // Only those who can manage the parent space can manage a page (used to
+        // authorise granting/revoking access on the page).
+        (Page, "manage") => Rule {
+            direct: &[],
+            via: &[("parent", "manage")],
+        },
 
         _ => Rule { direct: &[], via: &[] },
     }
