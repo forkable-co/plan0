@@ -9,7 +9,7 @@ use tower_sessions_sqlx_store::PostgresStore;
 use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
-use crate::{auth, cards, comments, grants, members, pages, search, spaces};
+use crate::{auth, cards, comments, grants, groups, members, pages, search, spaces};
 use utoipa::OpenApi;
 
 /// Build the full application router, including the session layer.
@@ -68,6 +68,16 @@ pub fn build_router(
         )
         .route("/v1/comments/{comment_id}", delete(comments::delete_comment))
         .route("/v1/search", get(search::search))
+        .route("/v1/groups", get(groups::list_groups).post(groups::create_group))
+        .route("/v1/groups/{group_id}", delete(groups::delete_group))
+        .route(
+            "/v1/groups/{group_id}/members",
+            get(groups::list_group_members).post(groups::add_group_member),
+        )
+        .route(
+            "/v1/groups/{group_id}/members/{user_id}",
+            delete(groups::remove_group_member),
+        )
         .route(
             "/v1/grants",
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
@@ -183,7 +193,7 @@ mod tests {
             .post("/v1/grants")
             .json(&json!({
                 "object_type": "space", "object_id": space_id,
-                "relation": "viewer", "user_id": guest
+                "relation": "viewer", "subject_id": guest
             }))
             .await
             .assert_status(StatusCode::CREATED);
@@ -205,7 +215,7 @@ mod tests {
             .add_query_param("object_type", "space")
             .add_query_param("object_id", space_id.as_str())
             .add_query_param("relation", "viewer")
-            .add_query_param("user_id", guest.to_string())
+            .add_query_param("subject_id", guest.to_string())
             .await
             .assert_status(StatusCode::NO_CONTENT);
 
@@ -242,6 +252,41 @@ mod tests {
         );
         server
             .delete(&format!("/v1/members/{other_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+
+        // Groups: create, add a member, list, grant the group access, delete.
+        let group_resp = server.post("/v1/groups").json(&json!({ "name": "Team A" })).await;
+        group_resp.assert_status(StatusCode::CREATED);
+        let group: Value = group_resp.json();
+        let group_id = group["id"].as_str().unwrap().to_string();
+        server
+            .post(&format!("/v1/groups/{group_id}/members"))
+            .json(&json!({ "user_id": other_id }))
+            .await
+            .assert_status(StatusCode::CREATED);
+        let group_members: Value = server
+            .get(&format!("/v1/groups/{group_id}/members"))
+            .await
+            .json();
+        assert!(
+            group_members
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|m| m["user_id"] == json!(other_id.to_string())),
+            "group member should be listed"
+        );
+        server
+            .post("/v1/grants")
+            .json(&json!({
+                "object_type": "space", "object_id": space_id,
+                "relation": "viewer", "subject_id": group_id, "subject_type": "group"
+            }))
+            .await
+            .assert_status(StatusCode::CREATED);
+        server
+            .delete(&format!("/v1/groups/{group_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
 

@@ -6,6 +6,7 @@ mod config;
 mod db;
 mod error;
 mod grants;
+mod groups;
 mod members;
 mod openapi;
 mod pages;
