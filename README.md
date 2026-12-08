@@ -53,6 +53,18 @@ cargo run -p plan0-server   # migrations run on startup; serves on :8080
 curl localhost:8080/health
 ```
 
+## Self-host (Docker)
+
+One host, three containers (Postgres + server + nginx-served web):
+
+```sh
+docker compose -f deploy/docker-compose.prod.yml up -d --build
+# then open http://localhost:8080
+```
+
+Set `SECURE_COOKIES=1` and terminate HTTPS in front of it for production. The
+server image embeds its migrations and runs them on startup. See `deploy/`.
+
 ## Security note — the app connects as a non-superuser role
 
 Postgres **superusers and `BYPASSRLS` roles skip row-level security entirely**,
