@@ -12,3 +12,8 @@ create role plan0_app with login password 'plan0_app' nosuperuser;
 -- would further split DDL (a migrate role) from DML (a runtime role) for
 -- least privilege.
 grant all on schema public to plan0_app;
+
+-- The session store's migrate() issues CREATE SCHEMA IF NOT EXISTS, which needs
+-- CREATE on the database. (A future migrate/runtime role split would scope this
+-- to the migration role only.)
+grant create on database plan0 to plan0_app;

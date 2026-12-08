@@ -2,7 +2,9 @@ use axum::extract::State;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use tower_sessions::{MemoryStore, SessionManagerLayer};
+use sqlx::PgPool;
+use tower_sessions::SessionManagerLayer;
+use tower_sessions_sqlx_store::PostgresStore;
 
 use crate::AppState;
 use crate::error::AppError;
@@ -14,8 +16,25 @@ use utoipa::OpenApi;
 ///
 /// Sessions use an in-memory store for now (fine for a single-process
 /// prototype; swap for a Postgres-backed store before horizontal scaling).
-pub fn build_router(state: AppState, secure_cookies: bool) -> Router {
-    let sessions = SessionManagerLayer::new(MemoryStore::default()).with_secure(secure_cookies);
+/// Create the Postgres-backed session store (in the public schema, so the
+/// non-superuser app role can create its table) and the session-manager layer.
+pub async fn session_layer(
+    pool: &PgPool,
+    secure_cookies: bool,
+) -> anyhow::Result<SessionManagerLayer<PostgresStore>> {
+    let store = PostgresStore::new(pool.clone())
+        .with_schema_name("public")
+        .map_err(|e| anyhow::anyhow!("session schema: {e}"))?
+        .with_table_name("sessions")
+        .map_err(|e| anyhow::anyhow!("session table: {e}"))?;
+    store.migrate().await?;
+    Ok(SessionManagerLayer::new(store).with_secure(secure_cookies))
+}
+
+pub fn build_router(
+    state: AppState,
+    sessions: SessionManagerLayer<PostgresStore>,
+) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api-docs/openapi.json", get(openapi_json))
@@ -83,9 +102,10 @@ mod tests {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL for the ignored test");
         let pool = PgPool::connect(&url).await?;
         sqlx::migrate!("./migrations").run(&pool).await?;
+        let sessions = session_layer(&pool, false).await?;
         let state = AppState { pool: pool.clone(), authz: PgAuthz::new(pool.clone()) };
 
-        let mut server = TestServer::new(build_router(state, false));
+        let mut server = TestServer::new(build_router(state, sessions));
         server.save_cookies();
 
         // Unauthenticated write is rejected.
