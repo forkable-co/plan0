@@ -164,10 +164,10 @@ mod tests {
         );
         server
             .delete("/v1/grants")
-            .json(&json!({
-                "object_type": "space", "object_id": space_id,
-                "relation": "viewer", "user_id": guest
-            }))
+            .add_query_param("object_type", "space")
+            .add_query_param("object_id", space_id.as_str())
+            .add_query_param("relation", "viewer")
+            .add_query_param("user_id", guest.to_string())
             .await
             .assert_status(StatusCode::NO_CONTENT);
 
