@@ -9,6 +9,7 @@ pub enum AppError {
     BadRequest(&'static str),
     Unauthorized,
     Forbidden,
+    NotFound,
     Conflict(&'static str),
     Db(sqlx::Error),
     Internal(anyhow::Error),
@@ -32,6 +33,7 @@ impl IntoResponse for AppError {
             AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, m.to_string()),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized".to_string()),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden".to_string()),
+            AppError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
             AppError::Conflict(m) => (StatusCode::CONFLICT, m.to_string()),
             AppError::Db(e) => {
                 tracing::error!("database error: {e}");

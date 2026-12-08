@@ -1,5 +1,5 @@
 use axum::extract::State;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tower_sessions::{MemoryStore, SessionManagerLayer};
@@ -28,6 +28,7 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/spaces/{space_id}/pages",
             get(pages::list_pages).post(pages::create_page),
         )
+        .route("/v1/pages/{page_id}", put(pages::update_page))
         .route(
             "/v1/grants",
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
@@ -108,17 +109,32 @@ mod tests {
 
         // Create a page in the space (requires space edit) and see it listed.
         let pages_path = format!("/v1/spaces/{space_id}/pages");
-        server
+        let page_resp = server
             .post(&pages_path)
             .json(&json!({ "title": "Welcome", "body": "# hi" }))
-            .await
-            .assert_status(StatusCode::CREATED);
+            .await;
+        page_resp.assert_status(StatusCode::CREATED);
+        let page: Value = page_resp.json();
+        let page_id = page["id"].as_str().unwrap().to_string();
+
         let resp = server.get(&pages_path).await;
         resp.assert_status_ok();
         let pages: Value = resp.json();
         assert!(
             pages.as_array().unwrap().iter().any(|p| p["title"] == json!("Welcome")),
             "created page should be listed"
+        );
+
+        // Update the page body (requires page edit) and confirm it persisted.
+        server
+            .put(&format!("/v1/pages/{page_id}"))
+            .json(&json!({ "title": "Welcome", "body": "# updated" }))
+            .await
+            .assert_status(StatusCode::OK);
+        let pages: Value = server.get(&pages_path).await.json();
+        assert!(
+            pages.as_array().unwrap().iter().any(|p| p["body"] == json!("# updated")),
+            "page body should be updated"
         );
 
         // Grant a viewer on the space, see it listed, then revoke it.

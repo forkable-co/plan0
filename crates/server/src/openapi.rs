@@ -15,6 +15,7 @@ use utoipa::OpenApi;
         crate::spaces::list_spaces,
         crate::pages::create_page,
         crate::pages::list_pages,
+        crate::pages::update_page,
     ),
     components(schemas(
         crate::auth::AuthResponse,
@@ -24,6 +25,7 @@ use utoipa::OpenApi;
         crate::spaces::CreateSpace,
         crate::pages::Page,
         crate::pages::CreatePage,
+        crate::pages::UpdatePage,
     )),
     tags(
         (name = "auth", description = "Authentication"),
