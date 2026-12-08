@@ -1,49 +1,54 @@
-# Forkable — organisation & collateral
+# plan0
 
-Working repository for the organisational design, governance collateral, and
-placeholder web presence for **Forkable**.
+A permission-first, multi-tenant **work & project hub for NGOs** — built in Rust
+for speed and security. The differentiator is NGO-grade access governance
+(granular permissions, private areas, member groups, scoped guest sharing) that
+comparable tools paywall or omit, free and self-hostable on a cheap box.
 
-Forkable is being set up as a **two-entity hybrid** social enterprise in Aotearoa
-New Zealand:
+See [`docs/ngo-tooling-brief.md`](docs/ngo-tooling-brief.md) for the product
+brief and [`docs/tech-architecture.md`](docs/tech-architecture.md) for the
+architecture and upstream-component map.
 
-| Entity | Form (working) | Role |
-| --- | --- | --- |
-| **Forkable Ltd** | Limited company | Vendor / professional-services / hosting arm. Earns revenue, employs the team, funds the commons. |
-| **Forkable Foundation** *(working name)* | Incorporated society → registered charity (later) | Open-source guardian. Holds the name, trademarks and roadmap; stewards the software as a commons for the health & social sector. |
+## Status — skeleton
 
-The two are **siblings linked by agreements, not ownership**. The company does not
-own the software; it uses it on the same open licence as everyone else. This is the
-structure that gives the Foundation independent social licence and gives the
-company a credible "no lock-in" pitch.
+- Axum HTTP server + SQLx/Postgres.
+- **Multi-tenancy via Postgres row-level security** (`app.tenant_id` set per
+  request as a transaction-local; fail-closed).
+- `Authorizer` trait seam for the embedded ReBAC engine (the core wedge) — see
+  `crates/server/src/authz.rs`.
+- Health check and a demo tenant-scoped `/v1/spaces` endpoint.
 
-Project software is released under **MPL-2.0** (see [`LICENSE`](./LICENSE)).
+## Dev quickstart
 
-## What's in here
+```sh
+docker compose up -d        # Postgres 18 on localhost:5432
+cp .env.example .env
+cargo run -p plan0-server   # migrations run on startup; serves on :8080
+```
+
+```sh
+curl localhost:8080/health
+```
+
+## Security note — the app must not connect as a superuser
+
+Postgres **superusers and `BYPASSRLS` roles skip row-level security entirely**,
+so tenant isolation only holds when the application connects as an ordinary
+`NOSUPERUSER` role. The `docker compose` Postgres uses a superuser for
+convenience (migrations/admin); wiring a dedicated non-superuser app role — and
+splitting migrate vs runtime credentials — is the first hardening task on the
+skeleton. RLS isolation has been verified against such a role (A/B tenants see
+only their own rows; unset tenant sees none).
+
+## Layout
 
 ```
-charter/      Mission statement and founding charter for the Foundation
-governance/   Structure, guardrails, phasing, and the inter-entity agreements
-brand/        Placeholder for branding/design assets (arriving from a separate session)
-site/         Placeholder website for forkable.co (static HTML)
+crates/server/        Axum API (binary crate `plan0-server`)
+  src/                main, config, error, authz (the wedge), routes
+  migrations/         SQL migrations (tenancy + RLS)
+docs/                 product brief + architecture
 ```
 
-## Status
+## Licence
 
-| Item | State |
-| --- | --- |
-| Mission statement | Draft — `charter/MISSION.md` |
-| Founding charter | Draft — `charter/CHARTER.md` |
-| Structure & guardrails | Draft — `governance/STRUCTURE.md` |
-| Branding / design | **Pending** — incoming from design session → drop into `brand/` |
-| Placeholder site | Draft — `site/index.html` |
-
-> **All names and figures are provisional.** "Forkable Foundation" is a working
-> name. Nothing here is legal or tax advice; the charter and structure need review
-> by an NZ firm experienced in social-enterprise and charity law before use.
-
-## Replaceable tokens
-
-Draft collateral uses these so they can be swapped in one pass once decided:
-
-- `Forkable Foundation` — provisional society name
-- Contact details, registration numbers, and member rosters are marked `TBD`
+MPL-2.0 (see [`LICENSE`](LICENSE)).
