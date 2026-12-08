@@ -28,6 +28,7 @@ type GroupMember = components["schemas"]["GroupMember"];
 type Invitation = components["schemas"]["Invitation"];
 type InviteLookup = components["schemas"]["InviteLookup"];
 type TemplateInfo = components["schemas"]["TemplateInfo"];
+type TokenInfo = components["schemas"]["TokenInfo"];
 
 /// Token from an /invite/<token> link, if we're on one.
 function inviteTokenFromUrl(): string | null {
@@ -387,6 +388,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
       </div>
       <MembersPanel />
       <GroupsPanel />
+      <TokensPanel />
       <SettingsPanel />
     </div>
   );
@@ -1032,6 +1034,89 @@ function CardChip({ card, onDelete }: { card: Card; onDelete: () => void }) {
       >
         ×
       </button>
+    </div>
+  );
+}
+
+function TokensPanel() {
+  const [tokens, setTokens] = useState<TokenInfo[]>([]);
+  const [name, setName] = useState("");
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function load() {
+    const { data } = await api.GET("/v1/tokens");
+    if (data) setTokens(data);
+  }
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    if (!name.trim()) return;
+    const { data, error } = await api.POST("/v1/tokens", { body: { name } });
+    if (error) setErr(msg(error));
+    else if (data) {
+      setFresh(data.token);
+      setName("");
+      load();
+    }
+  }
+
+  async function revoke(id: string) {
+    await api.DELETE("/v1/tokens/{token_id}", {
+      params: { path: { token_id: id } },
+    });
+    load();
+  }
+
+  return (
+    <div className="card">
+      <h2>API tokens</h2>
+      <p className="muted">
+        Personal tokens for scripts and integrations. Send as{" "}
+        <code>Authorization: Bearer &lt;token&gt;</code>. They act as you, with
+        your permissions.
+      </p>
+      {fresh && (
+        <div className="card">
+          <strong>Copy your new token now — it won't be shown again:</strong>
+          <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+            {fresh}
+          </pre>
+          <button className="ghost" onClick={() => setFresh(null)}>
+            Done
+          </button>
+        </div>
+      )}
+      <ul>
+        {tokens.map((t) => (
+          <li key={t.id} style={{ cursor: "default", display: "block" }}>
+            <code>{t.prefix}…</code> {t.name}{" "}
+            <span className="muted">
+              · created {t.created_at.slice(0, 10)}
+              {t.last_used_at
+                ? ` · last used ${t.last_used_at.slice(0, 10)}`
+                : " · never used"}
+              {t.expires_at ? ` · expires ${t.expires_at.slice(0, 10)}` : ""}
+            </span>{" "}
+            <button className="ghost chip-x" onClick={() => revoke(t.id)}>
+              revoke
+            </button>
+          </li>
+        ))}
+        {tokens.length === 0 && <li className="muted">No tokens yet.</li>}
+      </ul>
+      <form onSubmit={create} className="row">
+        <div>
+          <label>New token name</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <button type="submit">Create token</button>
+      </form>
+      {err && <div className="err">{err}</div>}
     </div>
   );
 }

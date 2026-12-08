@@ -51,7 +51,8 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 - [ ] later Managed multi-tenant hosting tier; code-split web bundle; PWA/offline; mobile
 
 ## 6. API & integrations
-- [ ] **v1** Pagination/filtering; API tokens; webhooks
+- [x] **v1** API tokens (personal bearer tokens, hashed, optional expiry, Authorization: Bearer on all routes)
+- [ ] **v1** Pagination/filtering; webhooks
 - [ ] later GitHub/Slack integrations; AI features
 
 ## 7. Product & non-code (founder decisions)

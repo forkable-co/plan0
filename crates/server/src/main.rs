@@ -20,6 +20,7 @@ mod settings;
 mod spaces;
 mod storage;
 mod templates;
+mod tokens;
 
 use std::time::Duration;
 

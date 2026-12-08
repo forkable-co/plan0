@@ -18,7 +18,7 @@ use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
     attachments, auth, cards, comments, export, grants, groups, invitations, members, pages,
-    search, settings, spaces, templates,
+    search, settings, spaces, templates, tokens,
 };
 use utoipa::OpenApi;
 
@@ -128,6 +128,8 @@ pub fn build_router(
         )
         .route("/v1/settings/email/test", post(settings::send_test_email))
         .route("/v1/export", get(export::export))
+        .route("/v1/tokens", get(tokens::list_tokens).post(tokens::create_token))
+        .route("/v1/tokens/{token_id}", delete(tokens::revoke_token))
         .route("/v1/search", get(search::search))
         .route("/v1/groups", get(groups::list_groups).post(groups::create_group))
         .route("/v1/groups/{group_id}", delete(groups::delete_group))
@@ -144,6 +146,9 @@ pub fn build_router(
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
         )
         .merge(sensitive)
+        // Resolve an `Authorization: Bearer` API token into a request-scoped
+        // identity that `require_user` honours (no effect on session requests).
+        .layer(axum::middleware::from_fn_with_state(state.clone(), tokens::bearer_auth))
         .with_state(state)
         .layer(sessions)
         // Global body cap; the upload route overrides it with a larger limit.
@@ -575,7 +580,7 @@ mod tests {
             .to_string();
 
         // A guest browser (separate cookie jar) previews and accepts.
-        let mut guest = TestServer::new(router);
+        let mut guest = TestServer::new(router.clone());
         guest.save_cookies();
         let look = guest
             .get("/v1/invitations/lookup")
@@ -680,6 +685,32 @@ mod tests {
             "export includes members"
         );
         assert!(!doc["grants"].as_array().unwrap().is_empty(), "export includes the sharing graph");
+
+        // API tokens: create one via the session, then authenticate a cookieless
+        // client with it as a bearer token; revoking it ends access.
+        let tok = server.post("/v1/tokens").json(&json!({ "name": "ci" })).await;
+        tok.assert_status(StatusCode::CREATED);
+        let token = tok.json::<Value>()["token"].as_str().unwrap().to_string();
+        assert!(token.starts_with("plan0_"), "token has the expected prefix");
+
+        let api = TestServer::new(router); // fresh, no session cookie
+        api.get("/v1/spaces").await.assert_status(StatusCode::UNAUTHORIZED);
+        api.get("/v1/spaces")
+            .add_header("authorization", format!("Bearer {token}").as_str())
+            .await
+            .assert_status_ok();
+
+        let list: Value = server.get("/v1/tokens").await.json();
+        let tid = list.as_array().unwrap()[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(list.as_array().unwrap()[0]["prefix"], json!(&token[..12]));
+        server
+            .delete(&format!("/v1/tokens/{tid}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+        api.get("/v1/spaces")
+            .add_header("authorization", format!("Bearer {token}").as_str())
+            .await
+            .assert_status(StatusCode::UNAUTHORIZED);
 
         // Delete the page, then the whole space.
         server
