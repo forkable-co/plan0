@@ -14,6 +14,12 @@
    product's whole reason to exist.
 4. **Security by construction:** memory-safe core, DB-enforced isolation,
    passkeys, least-privilege, audited.
+5. **Borrow, don't hand-roll.** Prefer well-maintained libraries for anything
+   with a specialty (markdown, rich-text, boards, whiteboard, search, auth), and
+   vet licences — MIT/Apache/BSD/MPL only; avoid source-available / open-core
+   paid tiers (e.g. **tldraw**, TipTap's paid collaboration) that re-create the
+   paywall we exist to remove. The one deliberate exception is the authorization
+   engine — our differentiator — kept behind the `TupleStore` / adapter seam.
 
 ## Upstream components (layer → recommendation)
 
@@ -39,8 +45,10 @@
 | Observability | **tracing** / `tracing-subscriber` | Structured logs/spans | — |
 | Hardening | `tower_governor` (rate limit), `validator`, `secrecy`, secure headers, CSRF | Standard Tower/Axum middleware | — |
 | Config | **figment** + env | Secrets via env / `secrecy` | `config` |
-| Frontend | **Leptos (SSR) + Axum** | Full-Rust, fast, shared types; Leptos hit 1.0 late 2025 | see decision #2 |
-| Rich-text/editor | ProseMirror/TipTap doc model (JSON), editor via JS interop | Rust-native editors are immature; store structured JSON | Markdown-only |
+| Frontend | **Mainstream Vite SPA** (React, Svelte or Vue — team's choice) on the Axum API | Maximises MIT component reuse; typed client generated from the OpenAPI spec | Leptos (rejected, see #2) |
+| Rich-text / markdown | **TipTap/ProseMirror** (edit, framework-agnostic) + a markdown renderer; **comrak** server-side if needed | all MIT; avoid TipTap's paid collab tier | — |
+| Kanban / whiteboard | DnD (**dnd-kit** React / **svelte-dnd-action** etc.) + **Excalidraw** (canvas) | all MIT (not tldraw — source-available/paid); Excalidraw is React, embeddable as an island elsewhere | — |
+| Client type-safety | **OpenAPI** (`utoipa`) → generated TS client (`openapi-typescript`/`orval`) | typed boundary without hand-written clients | — |
 | Packaging | Static **musl binary** + Docker; one-command install | Delivers the cheap-self-host wedge | — |
 
 ## The two decisions to settle with a short prototype
@@ -61,16 +69,24 @@ nested spaces/pages and group + guest grants). Options:
   SpiceDB at scale. Prototype the model + core checks first, with differential
   tests against SpiceDB for correctness.
 
-**Decision 2 — Frontend: full-Rust (Leptos) vs TS SPA.**
-- **Leptos + Axum** — one language, fast SSR, shared types; matches the "Rust
-  app" mandate. ⚠️ smaller ecosystem/hiring pool, API churn history, and rich
-  interactions (drag-drop boards, editor) cost more than React.
-- **TS SPA (React/Svelte/Solid)** on the Axum API — mature UI ecosystem, bigger
-  hiring pool; ⚠️ two languages, no shared types (mitigate with OpenAPI codegen).
-- **Recommendation:** **Leptos** for the app shell/most views (honours the
-  mandate and dogfood cohesion), with pragmatic **JS interop** for the few
-  mature components we won't rebuild (rich-text editor now, whiteboard later).
-  Confirm against actual team Rust/TS skill before committing.
+**Decision 2 — Frontend: RESOLVED → a mainstream Vite SPA (not Rust/WASM).**
+The deciding factor is principle 5 (borrow, don't hand-roll): the hard UI —
+rich-text, markdown, kanban drag/drop, whiteboard, data grids — has mature **MIT**
+components in the JS ecosystem that Rust/WASM (Leptos/Dioxus) lacks, so a Rust
+frontend would force hand-rolling exactly what we want to reuse. The backend
+stays Rust (speed, security). The one real cost of two languages — a typed client
+across the boundary — is handled by generating the client from the OpenAPI spec,
+not by hand.
+
+Framework is the team's choice among mainstream Vite options:
+- **React** — broadest ready-made set (Excalidraw and dnd-kit are React-first).
+- **Svelte/SvelteKit** or **Vue** — leaner and fast; equivalents exist
+  (`svelte-dnd-action`, Vue DnD libs), and the big shared pieces
+  (TipTap/ProseMirror, markdown, the generated API client) are framework-agnostic;
+  Excalidraw can be embedded as a small React island if needed.
+
+Leptos is rejected for v1 (revisit only if the team becomes Rust-only and the
+component gap closes).
 
 ## Honest risks
 
