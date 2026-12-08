@@ -81,13 +81,16 @@ critically:
   footprint, at the highest build cost — but that cost is bounded *because the
   hard features above are out of scope.*
 
-**Recommendation:** do **not** greenfield a Notion, and do **not** fork a
-paywalled base. The next step is a **time-boxed (~1 week) technical spike** to
-choose between: (a) a permissively-licensed lightweight base that nails table
-stakes + a bespoke access-governance layer, vs (b) a deliberately-small
-greenfield. Candidates to evaluate: Taiga, Vikunja, Plane (AGPL), a Nextcloud-app
-approach, or greenfield. Decide base-vs-build on evidence, not now. **Filter:** the base must
-not preclude multi-tenancy (see §5).
+**Decision (resolved): greenfield, in Rust, built for speed and security.**
+Forking a base was rejected — the open-core bases (Plane, Docmost) paywall the
+exact permission wedge we must make free, and the free-permission bases
+(OpenProject, Nextcloud) are heavy/dated against our "light to self-host" goal.
+Instead we build our own permission-first core and assemble **proven upstream
+Rust components** (Axum, SQLx, Postgres RLS, an embedded ReBAC authorizer,
+`object_store`, `tantivy`, Leptos, …) around it. A Rust single-binary + Postgres
+deployment *is* the cheap-self-host differentiator. Full component map and the
+two open prototype decisions (authz engine; frontend stack) live in
+[`tech-architecture.md`](./tech-architecture.md).
 
 ## 5. Delivery model — hybrid (decided), sequenced
 
@@ -143,8 +146,9 @@ This keeps both doors open while shipping something real first.
 
 ## Suggested next steps
 
-1. Run the ~1-week base-vs-greenfield spike (§4) — the candidates must satisfy
-   the multi-tenancy filter (§5).
+1. Run the architecture spike in [`tech-architecture.md`](./tech-architecture.md):
+   prototype the embedded ReBAC authorizer and one permission-scoped screen to
+   settle the authz-engine and frontend decisions.
 2. Draft a thin v1 feature list anchored on (a) the permission wedge and (b) the
    founders' own dogfood needs.
 3. Turn this brief into a one-pager for the first build cycle.
