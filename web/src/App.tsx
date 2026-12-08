@@ -568,11 +568,15 @@ function SharePanel({
     load();
   }
 
+  const shareable = grants.filter(
+    (g) => g.subject_type === "user" || g.subject_type === "group",
+  );
+
   return (
     <div className="card">
       <h2>Share</h2>
       <ul>
-        {grants.map((g, i) => (
+        {shareable.map((g, i) => (
           <li key={i} style={{ cursor: "default" }}>
             <span className="muted">
               {labelOf(g)} · {g.relation}
@@ -582,7 +586,7 @@ function SharePanel({
             </button>
           </li>
         ))}
-        {grants.length === 0 && <li className="muted">No grants.</li>}
+        {shareable.length === 0 && <li className="muted">No grants.</li>}
       </ul>
       <form onSubmit={add} className="row">
         <div>
