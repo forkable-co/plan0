@@ -9,6 +9,7 @@ mod email;
 mod error;
 mod grants;
 mod groups;
+mod invitations;
 mod members;
 mod openapi;
 mod pages;

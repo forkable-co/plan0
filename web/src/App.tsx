@@ -25,10 +25,21 @@ type EmailSettings = components["schemas"]["EmailSettings"];
 type SearchResult = components["schemas"]["SearchResult"];
 type Group = components["schemas"]["Group"];
 type GroupMember = components["schemas"]["GroupMember"];
+type Invitation = components["schemas"]["Invitation"];
+type InviteLookup = components["schemas"]["InviteLookup"];
+
+/// Token from an /invite/<token> link, if we're on one.
+function inviteTokenFromUrl(): string | null {
+  const m = window.location.pathname.match(/^\/invite\/([^/]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
 
 export function App() {
   const [me, setMe] = useState<Auth | null>(null);
   const [loading, setLoading] = useState(true);
+  const [inviteToken, setInviteToken] = useState<string | null>(
+    inviteTokenFromUrl(),
+  );
 
   useEffect(() => {
     api.GET("/v1/auth/me").then(({ data }) => {
@@ -37,16 +48,108 @@ export function App() {
     });
   }, []);
 
+  function clearInviteUrl() {
+    window.history.replaceState(null, "", "/");
+    setInviteToken(null);
+  }
+
   if (loading) return <div className="wrap">Loading…</div>;
   return (
     <div className="wrap">
       <h1>plan0</h1>
-      {me ? (
+      {inviteToken ? (
+        <AcceptInvite
+          token={inviteToken}
+          onAccepted={(a) => {
+            setMe(a);
+            clearInviteUrl();
+          }}
+          onDismiss={clearInviteUrl}
+        />
+      ) : me ? (
         <Workspace me={me} onLogout={() => setMe(null)} />
       ) : (
         <AuthScreen onAuthed={setMe} />
       )}
     </div>
+  );
+}
+
+function AcceptInvite({
+  token,
+  onAccepted,
+  onDismiss,
+}: {
+  token: string;
+  onAccepted: (a: Auth) => void;
+  onDismiss: () => void;
+}) {
+  const [info, setInfo] = useState<InviteLookup | null>(null);
+  const [gone, setGone] = useState(false);
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .GET("/v1/invitations/lookup", { params: { query: { token } } })
+      .then(({ data }) => (data ? setInfo(data) : setGone(true)));
+  }, [token]);
+
+  async function accept(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    const { data, error } = await api.POST("/v1/invitations/accept", {
+      body: { token, display_name: displayName || null, password },
+    });
+    if (data) onAccepted(data);
+    else setErr(msg(error));
+  }
+
+  if (gone) {
+    return (
+      <div className="card">
+        <h2>Invitation unavailable</h2>
+        <p className="muted">
+          This invitation link is invalid, expired, or already used.
+        </p>
+        <button className="ghost" onClick={onDismiss}>
+          Continue
+        </button>
+      </div>
+    );
+  }
+  if (!info) return <div className="card">Loading invitation…</div>;
+
+  return (
+    <form onSubmit={accept} className="card">
+      <h2>Join {info.org_name}</h2>
+      <p className="muted">
+        Invited as <strong>{info.role}</strong> · {info.email}
+      </p>
+      {info.needs_account && (
+        <>
+          <label>Your name</label>
+          <input
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
+        </>
+      )}
+      <label>{info.needs_account ? "Create a password" : "Your password"}</label>
+      <input
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      <button type="submit">
+        {info.needs_account ? "Create account & join" : "Join"}
+      </button>{" "}
+      <button type="button" className="ghost" onClick={onDismiss}>
+        Cancel
+      </button>
+      {err && <div className="err">{err}</div>}
+    </form>
   );
 }
 
@@ -242,18 +345,46 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
 
 function MembersPanel() {
   const [members, setMembers] = useState<Member[]>([]);
+  const [invites, setInvites] = useState<Invitation[]>([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"member" | "admin">("member");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"member" | "admin">("member");
   const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   async function load() {
     const { data, error } = await api.GET("/v1/members");
     if (data) setMembers(data);
     else setErr(msg(error));
+    const inv = await api.GET("/v1/invitations");
+    if (inv.data) setInvites(inv.data);
   }
   useEffect(() => {
     load();
   }, []);
+
+  async function invite(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    setNote(null);
+    const { error } = await api.POST("/v1/invitations", {
+      body: { email: inviteEmail, role: inviteRole },
+    });
+    if (error) setErr(msg(error));
+    else {
+      setNote(`Invitation sent to ${inviteEmail}.`);
+      setInviteEmail("");
+      load();
+    }
+  }
+
+  async function revokeInvite(id: string) {
+    await api.DELETE("/v1/invitations/{invitation_id}", {
+      params: { path: { invitation_id: id } },
+    });
+    load();
+  }
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -306,6 +437,51 @@ function MembersPanel() {
         </div>
         <button type="submit">Add</button>
       </form>
+
+      <h2>Invitations</h2>
+      <p className="muted">
+        Invite someone who doesn't have an account yet — they'll get an email
+        with a link to join.
+      </p>
+      <ul>
+        {invites
+          .filter((i) => !i.accepted)
+          .map((i) => (
+            <li key={i.id} style={{ cursor: "default" }}>
+              {i.email} <span className="muted">· {i.role} · pending</span>{" "}
+              <button className="ghost" onClick={() => revokeInvite(i.id)}>
+                revoke
+              </button>
+            </li>
+          ))}
+        {invites.filter((i) => !i.accepted).length === 0 && (
+          <li className="muted">No pending invitations.</li>
+        )}
+      </ul>
+      <form onSubmit={invite} className="row">
+        <div>
+          <label>Invite by email</label>
+          <input
+            type="email"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+          />
+        </div>
+        <div>
+          <label>Role</label>
+          <select
+            value={inviteRole}
+            onChange={(e) =>
+              setInviteRole(e.target.value as "member" | "admin")
+            }
+          >
+            <option value="member">member</option>
+            <option value="admin">admin</option>
+          </select>
+        </div>
+        <button type="submit">Send invite</button>
+      </form>
+      {note && <div className="muted">{note}</div>}
       {err && <div className="err">{err}</div>}
     </div>
   );

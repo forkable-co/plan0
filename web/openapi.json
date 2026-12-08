@@ -649,6 +649,186 @@
         }
       }
     },
+    "/v1/invitations": {
+      "get": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "List the org's invitations (pending and accepted). Requires org `manage`.",
+        "operationId": "list_invites",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invitation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "Invite a person to the org by email. Requires org `manage`. Sends a tokened\naccept link; the response never contains the raw token.",
+        "operationId": "create_invite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/invitations/accept": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "Accept an invitation (public). Creates the account if new (needs\n`display_name` + `password`) or signs into the existing one (needs the\nmatching `password`), joins the org, and starts a session.",
+        "operationId": "accept_invite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/invitations/lookup": {
+      "get": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "Preview an invitation by token (public, unauthenticated). Returns 404 for an\ninvalid, expired, or already-accepted token (details deliberately hidden).",
+        "operationId": "lookup_invite",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLookup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/invitations/{invitation_id}": {
+      "delete": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "Revoke an invitation. Requires org `manage`.",
+        "operationId": "revoke_invite",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "description": "Invitation id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/members": {
       "get": {
         "tags": [
@@ -894,7 +1074,7 @@
           },
           {
             "name": "filename",
-            "in": "path",
+            "in": "query",
             "description": "Original file name, shown to users and used on download.",
             "required": true,
             "schema": {
@@ -1479,6 +1659,28 @@
   },
   "components": {
     "schemas": {
+      "AcceptInvite": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required only when creating a new account."
+          },
+          "password": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "AddGroupMember": {
         "type": "object",
         "required": [
@@ -1670,6 +1872,21 @@
           }
         }
       },
+      "CreateInvite": {
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
       "CreatePage": {
         "type": "object",
         "required": [
@@ -1823,6 +2040,64 @@
           "user_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "Invitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "role",
+          "created_at",
+          "expires_at",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "RFC3339."
+          },
+          "email": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "RFC3339."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "InviteLookup": {
+        "type": "object",
+        "required": [
+          "email",
+          "org_name",
+          "role",
+          "needs_account"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "needs_account": {
+            "type": "boolean",
+            "description": "True if no account exists yet for this email (the accept form must then\ncollect a display name and a new password)."
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
           }
         }
       },
@@ -2095,6 +2370,10 @@
     {
       "name": "settings",
       "description": "Tenant settings"
+    },
+    {
+      "name": "invitations",
+      "description": "Email invitations"
     }
   ]
 }

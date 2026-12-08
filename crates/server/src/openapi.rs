@@ -39,6 +39,11 @@ use utoipa::OpenApi;
         crate::settings::get_email_settings,
         crate::settings::update_email_settings,
         crate::settings::send_test_email,
+        crate::invitations::create_invite,
+        crate::invitations::list_invites,
+        crate::invitations::revoke_invite,
+        crate::invitations::lookup_invite,
+        crate::invitations::accept_invite,
         crate::search::search,
         crate::groups::list_groups,
         crate::groups::create_group,
@@ -70,6 +75,10 @@ use utoipa::OpenApi;
         crate::settings::EmailSettings,
         crate::settings::UpdateEmailSettings,
         crate::settings::TestResult,
+        crate::invitations::CreateInvite,
+        crate::invitations::Invitation,
+        crate::invitations::InviteLookup,
+        crate::invitations::AcceptInvite,
         crate::search::SearchResult,
         crate::groups::Group,
         crate::groups::CreateGroup,
@@ -87,7 +96,8 @@ use utoipa::OpenApi;
         (name = "attachments", description = "Page file attachments"),
         (name = "search", description = "Search"),
         (name = "groups", description = "Groups / teams"),
-        (name = "settings", description = "Tenant settings")
+        (name = "settings", description = "Tenant settings"),
+        (name = "invitations", description = "Email invitations")
     )
 )]
 pub struct ApiDoc;

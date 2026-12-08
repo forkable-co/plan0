@@ -15,7 +15,7 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 
 ## 1. Identity, accounts & sessions
 - [x] **v1** Members (add by email) + user directory
-- [ ] **v1** Email-invite tokens for users who haven't signed up yet
+- [x] **v1** Email-invite tokens for users who haven't signed up yet
 - [x] **v1** Postgres-backed session store
 - [ ] **v1** Multi-org users: active-tenant switcher
 - [ ] later Passkeys (webauthn-rs); password reset; email verification; SSO/OIDC

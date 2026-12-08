@@ -27,12 +27,51 @@ pub struct AddMember {
     role: String,
 }
 
-fn valid_role(role: &str) -> bool {
+pub(crate) fn valid_role(role: &str) -> bool {
     role == "admin" || role == "member"
 }
 
 fn org_of(u: &CurrentUser) -> ObjectRef {
     ObjectRef::new(ObjType::Org, u.tenant_id)
+}
+
+/// Upsert a user's org membership and keep the `org#admin`/`org#member` authz
+/// tuple in sync with the single role. The transaction must already be in the
+/// tenant's RLS scope. Shared by `add_member` and invitation acceptance.
+pub(crate) async fn upsert_membership(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: Uuid,
+    user_id: Uuid,
+    role: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "insert into memberships (tenant_id, user_id, role) values ($1, $2, $3) \
+         on conflict (tenant_id, user_id) do update set role = excluded.role",
+    )
+    .bind(tenant_id)
+    .bind(user_id)
+    .bind(role)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "delete from relationships where object_type = 'org' and object_id = $1 \
+         and subject_type = 'user' and subject_id = $2 and relation in ('admin','member')",
+    )
+    .bind(tenant_id)
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "insert into relationships \
+         (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
+         values ($1, 'org', $1, $2, 'user', $3)",
+    )
+    .bind(tenant_id)
+    .bind(role)
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// List the org's members.
@@ -86,34 +125,7 @@ pub async fn add_member(
     };
 
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
-    sqlx::query(
-        "insert into memberships (tenant_id, user_id, role) values ($1, $2, $3) \
-         on conflict (tenant_id, user_id) do update set role = excluded.role",
-    )
-    .bind(u.tenant_id)
-    .bind(user_id)
-    .bind(&req.role)
-    .execute(&mut *tx)
-    .await?;
-    // Keep the org#admin / org#member tuple in sync with the single role.
-    sqlx::query(
-        "delete from relationships where object_type = 'org' and object_id = $1 \
-         and subject_type = 'user' and subject_id = $2 and relation in ('admin','member')",
-    )
-    .bind(u.tenant_id)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        "insert into relationships \
-         (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
-         values ($1, 'org', $1, $2, 'user', $3)",
-    )
-    .bind(u.tenant_id)
-    .bind(&req.role)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
+    upsert_membership(&mut tx, u.tenant_id, user_id, &req.role).await?;
     tx.commit().await?;
 
     Ok((
