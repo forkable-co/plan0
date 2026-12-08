@@ -36,6 +36,7 @@ const SELECT_META: &str = "select id, page_id, filename, content_type, byte_size
      to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF') as created_at from attachments";
 
 #[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct UploadQuery {
     /// Original file name, shown to users and used on download.
     filename: String,

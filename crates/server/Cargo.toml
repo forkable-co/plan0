@@ -16,6 +16,7 @@ object_store = { version = "0.14.2", features = ["aws"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.0"
 slug = "0.1.6"
 sqlx = { version = "0.8.6", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "uuid"] }
 tokio = { version = "1.54.1", features = ["full"] }

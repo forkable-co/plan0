@@ -38,7 +38,7 @@ pub async fn require_user(session: &Session) -> Result<CurrentUser, AppError> {
     }
 }
 
-fn hash_password(pw: &str) -> Result<String, AppError> {
+pub(crate) fn hash_password(pw: &str) -> Result<String, AppError> {
     let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
         .hash_password(pw.as_bytes(), &salt)
@@ -46,7 +46,7 @@ fn hash_password(pw: &str) -> Result<String, AppError> {
         .map_err(|_| AppError::Internal(anyhow::anyhow!("password hashing failed")))
 }
 
-fn verify_password(pw: &str, hash: &str) -> bool {
+pub(crate) fn verify_password(pw: &str, hash: &str) -> bool {
     PasswordHash::new(hash)
         .map(|ph| Argon2::default().verify_password(pw.as_bytes(), &ph).is_ok())
         .unwrap_or(false)
@@ -61,7 +61,11 @@ fn is_unique_violation(e: &sqlx::Error) -> bool {
     e.as_database_error().map(|d| d.is_unique_violation()).unwrap_or(false)
 }
 
-async fn set_session(session: &Session, user_id: Uuid, tenant_id: Uuid) -> Result<(), AppError> {
+pub(crate) async fn set_session(
+    session: &Session,
+    user_id: Uuid,
+    tenant_id: Uuid,
+) -> Result<(), AppError> {
     let err = || AppError::Internal(anyhow::anyhow!("session write failed"));
     session.insert(K_UID, user_id).await.map_err(|_| err())?;
     session.insert(K_TID, tenant_id).await.map_err(|_| err())?;

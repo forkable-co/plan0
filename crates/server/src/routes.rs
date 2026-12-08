@@ -10,7 +10,8 @@ use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
-    attachments, auth, cards, comments, grants, groups, members, pages, search, settings, spaces,
+    attachments, auth, cards, comments, grants, groups, invitations, members, pages, search,
+    settings, spaces,
 };
 use utoipa::OpenApi;
 
@@ -63,6 +64,13 @@ pub fn build_router(
         .route("/v1/spaces/{space_id}", delete(spaces::delete_space))
         .route("/v1/members", get(members::list_members).post(members::add_member))
         .route("/v1/members/{user_id}", delete(members::remove_member))
+        .route(
+            "/v1/invitations",
+            get(invitations::list_invites).post(invitations::create_invite),
+        )
+        .route("/v1/invitations/{invitation_id}", delete(invitations::revoke_invite))
+        .route("/v1/invitations/lookup", get(invitations::lookup_invite))
+        .route("/v1/invitations/accept", post(invitations::accept_invite))
         .route(
             "/v1/spaces/{space_id}/cards",
             get(cards::list_cards).post(cards::create_card),
@@ -151,7 +159,8 @@ mod tests {
             },
         };
 
-        let mut server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024));
+        let router = build_router(state, sessions, 25 * 1024 * 1024);
+        let mut server = TestServer::new(router.clone());
         server.save_cookies();
 
         // Unauthenticated write is rejected.
@@ -477,6 +486,74 @@ mod tests {
         assert!(sent[0].from.contains("Acme NGO"), "tenant display name applied");
         assert!(sent[0].from.contains("noreply@forkable.co"), "instance address kept");
         assert_eq!(sent[0].reply_to.as_deref(), Some("team@acme.test"));
+
+        // Invitations: admin invites a new person by email; the token arrives in
+        // the email; a fresh browser (guest) looks it up and accepts, creating an
+        // account and joining the org.
+        mail_store.lock().unwrap().clear();
+        let invitee = format!("invitee-{}@example.test", Uuid::new_v4());
+        let inv = server
+            .post("/v1/invitations")
+            .json(&json!({ "email": invitee, "role": "member" }))
+            .await;
+        inv.assert_status(StatusCode::CREATED);
+        assert_eq!(inv.json::<Value>()["accepted"], json!(false));
+
+        // Pull the token out of the invitation email.
+        let body = {
+            let sent = mail_store.lock().unwrap();
+            assert_eq!(sent.len(), 1, "one invitation email");
+            assert_eq!(sent[0].to, invitee);
+            sent[0].body.clone()
+        };
+        let token = body
+            .split("/invite/")
+            .nth(1)
+            .and_then(|s| s.split_whitespace().next())
+            .expect("token in email")
+            .to_string();
+
+        // A guest browser (separate cookie jar) previews and accepts.
+        let mut guest = TestServer::new(router);
+        guest.save_cookies();
+        let look = guest
+            .get("/v1/invitations/lookup")
+            .add_query_param("token", token.as_str())
+            .await;
+        look.assert_status_ok();
+        let lookup: Value = look.json();
+        assert_eq!(lookup["email"], json!(invitee));
+        assert_eq!(lookup["needs_account"], json!(true));
+
+        guest
+            .post("/v1/invitations/accept")
+            .json(&json!({
+                "token": token, "display_name": "Invitee", "password": "password123"
+            }))
+            .await
+            .assert_status_ok();
+        // The guest now has a session and, as an org member, sees the space.
+        guest.get("/v1/auth/me").await.assert_status_ok();
+        let gspaces: Value = guest.get("/v1/spaces").await.json();
+        assert!(
+            gspaces.as_array().unwrap().iter().any(|s| s["id"] == json!(space_id)),
+            "invited member inherits view of the org's space"
+        );
+        // Admin sees the invitation as accepted; the token no longer works.
+        let invites: Value = server.get("/v1/invitations").await.json();
+        assert!(
+            invites
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["email"] == json!(invitee) && i["accepted"] == json!(true)),
+            "invitation should be marked accepted"
+        );
+        guest
+            .get("/v1/invitations/lookup")
+            .add_query_param("token", token.as_str())
+            .await
+            .assert_status(StatusCode::NOT_FOUND);
 
         // Delete the page, then the whole space.
         server
