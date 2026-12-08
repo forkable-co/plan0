@@ -5,11 +5,10 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::authz::model::rule;
-use crate::authz::{Authorizer, ObjectRef};
+use crate::authz::ObjectRef;
 
 /// Who (or what) a relation points at.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)] // variants constructed by tests and the forthcoming Pg store
 pub enum Subject {
     /// A concrete user.
     User(Uuid),
@@ -71,10 +70,10 @@ pub struct MemStore {
 }
 
 impl MemStore {
+    #[allow(dead_code)] // convenience ctor; `with` is used by the Pg store/tests
     pub fn new() -> Self {
         Self::default()
     }
-    #[allow(dead_code)] // used by tests and store seeding
     pub fn with(tuples: Vec<Tuple>) -> Self {
         Self { tuples }
     }
@@ -203,12 +202,6 @@ impl<S: TupleStore> Engine<S> {
             }
         }
         false
-    }
-}
-
-impl<S: TupleStore + Send + Sync> Authorizer for Engine<S> {
-    fn check(&self, tenant: Uuid, subject: Uuid, permission: &str, object: ObjectRef) -> bool {
-        Engine::check(self, tenant, subject, permission, object)
     }
 }
 

@@ -1,22 +1,23 @@
 //! Authorization — the product's core differentiator.
 //!
-//! A small Zanzibar-style ReBAC engine: permissions are defined as unions of
-//! direct relations plus inheritance through a tupleset relation (`parent`) to a
-//! parent object's permission. Relations can be granted to a user directly or to
-//! a group (`group#member`), which covers teams and scoped guest access.
+//! A small Zanzibar-style ReBAC engine: permissions are unions of direct
+//! relations plus inheritance through a tupleset relation (`parent`) to a parent
+//! object's permission. Relations can be granted to a user directly or to a
+//! group (`group#member`), covering teams and scoped guest access.
 //!
-//! The algorithm (`engine`) is pure and unit-tested over a `TupleStore`; the
-//! in-memory store is used in tests, and a Postgres-backed store (migration
-//! `0002_authz.sql`) is the next step. Everything app-facing depends only on the
-//! [`Authorizer`] trait, so the managed tier could later swap in SpiceDB.
+//! - [`engine`] is the pure, unit-tested check algorithm over a [`TupleStore`].
+//! - [`MemStore`] is the in-memory reference store (tests, small sets).
+//! - [`pg`] is the Postgres adapter ([`PgAuthz`]): it loads a tenant's tuples
+//!   (under row-level security) and evaluates them with the same engine. A
+//!   future SpiceDB-backed adapter would expose the same `check` shape.
 
 mod engine;
 mod model;
+pub mod pg;
 
-// Public surface of the authz module (some consumed only by tests / the
-// forthcoming Postgres store).
-#[allow(unused_imports)]
+#[allow(unused_imports)] // module's public surface; some used only by tests
 pub use engine::{Engine, MemStore, Subject, Tuple, TupleStore};
+pub use pg::PgAuthz;
 
 use uuid::Uuid;
 
@@ -30,8 +31,7 @@ pub enum ObjType {
 }
 
 impl ObjType {
-    // Used by the forthcoming Postgres-backed tuple store.
-    #[allow(dead_code)]
+    #[allow(dead_code)] // used when writing tuples (forthcoming)
     pub fn as_str(self) -> &'static str {
         match self {
             ObjType::Org => "org",
@@ -39,6 +39,17 @@ impl ObjType {
             ObjType::Page => "page",
             ObjType::Group => "group",
         }
+    }
+
+    /// Parse a stored object-type tag; unknown tags return `None`.
+    pub fn from_tag(s: &str) -> Option<ObjType> {
+        Some(match s {
+            "org" => ObjType::Org,
+            "space" => ObjType::Space,
+            "page" => ObjType::Page,
+            "group" => ObjType::Group,
+            _ => return None,
+        })
     }
 }
 
@@ -52,21 +63,5 @@ pub struct ObjectRef {
 impl ObjectRef {
     pub fn new(typ: ObjType, id: Uuid) -> Self {
         Self { typ, id }
-    }
-}
-
-/// App-facing authorization seam. `check` answers: within `tenant`, may
-/// `subject` perform `permission` on `object`? Fail-closed by contract.
-pub trait Authorizer: Send + Sync {
-    fn check(&self, tenant: Uuid, subject: Uuid, permission: &str, object: ObjectRef) -> bool;
-}
-
-/// Fail-closed placeholder (denies everything). Kept as a fallback.
-#[allow(dead_code)]
-pub struct DenyAll;
-
-impl Authorizer for DenyAll {
-    fn check(&self, _tenant: Uuid, _subject: Uuid, _permission: &str, _object: ObjectRef) -> bool {
-        false
     }
 }
