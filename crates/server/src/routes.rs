@@ -14,8 +14,8 @@ use utoipa::OpenApi;
 ///
 /// Sessions use an in-memory store for now (fine for a single-process
 /// prototype; swap for a Postgres-backed store before horizontal scaling).
-pub fn build_router(state: AppState) -> Router {
-    let sessions = SessionManagerLayer::new(MemoryStore::default()).with_secure(false);
+pub fn build_router(state: AppState, secure_cookies: bool) -> Router {
+    let sessions = SessionManagerLayer::new(MemoryStore::default()).with_secure(secure_cookies);
     Router::new()
         .route("/health", get(health))
         .route("/api-docs/openapi.json", get(openapi_json))
@@ -76,7 +76,7 @@ mod tests {
         sqlx::migrate!("./migrations").run(&pool).await?;
         let state = AppState { pool: pool.clone(), authz: PgAuthz::new(pool.clone()) };
 
-        let mut server = TestServer::new(build_router(state));
+        let mut server = TestServer::new(build_router(state, false));
         server.save_cookies();
 
         // Unauthenticated write is rejected.

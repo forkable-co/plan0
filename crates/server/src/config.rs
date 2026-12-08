@@ -3,6 +3,8 @@ pub struct Config {
     pub database_url: String,
     pub bind_addr: String,
     pub db_max_connections: u32,
+    /// Mark session cookies Secure (HTTPS-only). Enable in production.
+    pub secure_cookies: bool,
 }
 
 impl Config {
@@ -15,6 +17,9 @@ impl Config {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(10),
+            secure_cookies: std::env::var("SECURE_COOKIES")
+                .map(|v| v == "true" || v == "1")
+                .unwrap_or(false),
         })
     }
 }
