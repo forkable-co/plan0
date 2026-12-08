@@ -63,9 +63,10 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("migrations applied");
 
     let authz = PgAuthz::new(pool.clone());
+    let sessions = routes::session_layer(&pool, cfg.secure_cookies).await?;
     let state = AppState { pool, authz };
 
-    let app = routes::build_router(state, cfg.secure_cookies)
+    let app = routes::build_router(state, sessions)
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
