@@ -14,8 +14,12 @@ architecture and upstream-component map.
 - Axum HTTP server + SQLx/Postgres.
 - **Multi-tenancy via Postgres row-level security** (`app.tenant_id` set per
   request as a transaction-local; fail-closed).
-- `Authorizer` trait seam for the embedded ReBAC engine (the core wedge) — see
-  `crates/server/src/authz.rs`.
+- **Embedded Zanzibar-style ReBAC authorizer** (the core wedge) in
+  `crates/server/src/authz/`: direct relations + `parent` inheritance + group
+  usersets, behind the `Authorizer` seam. Unit-tested (inheritance, nested
+  groups, guest-scoping, tenant isolation, fail-closed). Persistence schema in
+  `migrations/0002_authz.sql`; the Postgres-backed tuple store is the next step
+  (the engine currently runs over an in-memory store).
 - Health check and a demo tenant-scoped `/v1/spaces` endpoint.
 
 ## Dev quickstart
