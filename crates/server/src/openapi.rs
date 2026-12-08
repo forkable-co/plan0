@@ -22,6 +22,10 @@ use utoipa::OpenApi;
         crate::grants::grant,
         crate::grants::revoke,
         crate::grants::list_grants,
+        crate::cards::list_cards,
+        crate::cards::create_card,
+        crate::cards::update_card,
+        crate::cards::delete_card,
     ),
     components(schemas(
         crate::auth::AuthResponse,
@@ -36,13 +40,17 @@ use utoipa::OpenApi;
         crate::members::AddMember,
         crate::grants::GrantReq,
         crate::grants::GrantRow,
+        crate::cards::Card,
+        crate::cards::CreateCard,
+        crate::cards::UpdateCard,
     )),
     tags(
         (name = "auth", description = "Authentication"),
         (name = "spaces", description = "Spaces"),
         (name = "pages", description = "Pages"),
         (name = "members", description = "Org membership"),
-        (name = "grants", description = "Access grants")
+        (name = "grants", description = "Access grants"),
+        (name = "cards", description = "Board cards")
     )
 )]
 pub struct ApiDoc;

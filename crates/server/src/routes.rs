@@ -7,7 +7,7 @@ use tower_sessions::{MemoryStore, SessionManagerLayer};
 use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
-use crate::{auth, grants, members, pages, spaces};
+use crate::{auth, cards, grants, members, pages, spaces};
 use utoipa::OpenApi;
 
 /// Build the full application router, including the session layer.
@@ -31,6 +31,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/pages/{page_id}", put(pages::update_page))
         .route("/v1/members", get(members::list_members).post(members::add_member))
         .route("/v1/members/{user_id}", delete(members::remove_member))
+        .route(
+            "/v1/spaces/{space_id}/cards",
+            get(cards::list_cards).post(cards::create_card),
+        )
+        .route(
+            "/v1/cards/{card_id}",
+            put(cards::update_card).delete(cards::delete_card),
+        )
         .route(
             "/v1/grants",
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
@@ -204,6 +212,30 @@ mod tests {
         );
         server
             .delete(&format!("/v1/members/{other_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+
+        // Board cards: create, move, list, delete.
+        let cards_path = format!("/v1/spaces/{space_id}/cards");
+        let card_resp = server
+            .post(&cards_path)
+            .json(&json!({ "title": "First task" }))
+            .await;
+        card_resp.assert_status(StatusCode::CREATED);
+        let card: Value = card_resp.json();
+        let card_id = card["id"].as_str().unwrap().to_string();
+        server
+            .put(&format!("/v1/cards/{card_id}"))
+            .json(&json!({ "title": "First task", "status": "doing", "position": 1.0 }))
+            .await
+            .assert_status(StatusCode::OK);
+        let cards: Value = server.get(&cards_path).await.json();
+        assert!(
+            cards.as_array().unwrap().iter().any(|c| c["status"] == json!("doing")),
+            "card should have moved to doing"
+        );
+        server
+            .delete(&format!("/v1/cards/{card_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
         Ok(())

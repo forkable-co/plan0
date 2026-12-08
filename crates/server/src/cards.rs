@@ -1,0 +1,182 @@
+//! Board cards — a simple kanban per space (columns: todo / doing / done).
+//! Authorized via the parent space; cards carry no tuples of their own.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use tower_sessions::Session;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::auth::require_user;
+use crate::authz::{ObjType, ObjectRef};
+use crate::error::AppError;
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct Card {
+    id: Uuid,
+    tenant_id: Uuid,
+    space_id: Uuid,
+    title: String,
+    status: String,
+    position: f64,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateCard {
+    title: String,
+    #[serde(default = "default_status")]
+    status: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateCard {
+    title: String,
+    status: String,
+    position: f64,
+}
+
+fn default_status() -> String {
+    "todo".into()
+}
+
+fn valid_status(s: &str) -> bool {
+    matches!(s, "todo" | "doing" | "done")
+}
+
+async fn require_space(
+    state: &AppState,
+    session: &Session,
+    space_id: Uuid,
+    perm: &str,
+) -> Result<Uuid, AppError> {
+    let u = require_user(session).await?;
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(u.tenant_id, u.user_id, perm, space).await? {
+        return Err(AppError::Forbidden);
+    }
+    Ok(u.tenant_id)
+}
+
+#[utoipa::path(get, path = "/v1/spaces/{space_id}/cards", tag = "cards",
+    params(("space_id" = Uuid, Path, description = "Space id")),
+    responses((status = 200, body = [Card]), (status = 401), (status = 403)))]
+pub async fn list_cards(
+    State(state): State<AppState>,
+    session: Session,
+    Path(space_id): Path<Uuid>,
+) -> Result<Json<Vec<Card>>, AppError> {
+    let tenant = require_space(&state, &session, space_id, "view").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
+    let cards = sqlx::query_as::<_, Card>(
+        "select id, tenant_id, space_id, title, status, position from cards \
+         where space_id = $1 order by position, created_at",
+    )
+    .bind(space_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(cards))
+}
+
+#[utoipa::path(post, path = "/v1/spaces/{space_id}/cards", request_body = CreateCard, tag = "cards",
+    params(("space_id" = Uuid, Path, description = "Space id")),
+    responses((status = 201, body = Card), (status = 400), (status = 401), (status = 403)))]
+pub async fn create_card(
+    State(state): State<AppState>,
+    session: Session,
+    Path(space_id): Path<Uuid>,
+    Json(req): Json<CreateCard>,
+) -> Result<(StatusCode, Json<Card>), AppError> {
+    if !valid_status(&req.status) {
+        return Err(AppError::BadRequest("status must be todo, doing or done"));
+    }
+    let tenant = require_space(&state, &session, space_id, "edit").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
+    let card = sqlx::query_as::<_, Card>(
+        "insert into cards (tenant_id, space_id, title, status, position) \
+         values ($1, $2, $3, $4, \
+           (select coalesce(max(position), 0) + 1 from cards where space_id = $2)) \
+         returning id, tenant_id, space_id, title, status, position",
+    )
+    .bind(tenant)
+    .bind(space_id)
+    .bind(&req.title)
+    .bind(&req.status)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(card)))
+}
+
+#[utoipa::path(put, path = "/v1/cards/{card_id}", request_body = UpdateCard, tag = "cards",
+    params(("card_id" = Uuid, Path, description = "Card id")),
+    responses((status = 200, body = Card), (status = 400), (status = 401), (status = 403), (status = 404)))]
+pub async fn update_card(
+    State(state): State<AppState>,
+    session: Session,
+    Path(card_id): Path<Uuid>,
+    Json(req): Json<UpdateCard>,
+) -> Result<Json<Card>, AppError> {
+    if !valid_status(&req.status) {
+        return Err(AppError::BadRequest("status must be todo, doing or done"));
+    }
+    let u = require_user(&session).await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let space_id: Option<Uuid> =
+        sqlx::query_scalar("select space_id from cards where id = $1")
+            .bind(card_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(space_id) = space_id else {
+        return Err(AppError::NotFound);
+    };
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "edit", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    let card = sqlx::query_as::<_, Card>(
+        "update cards set title = $1, status = $2, position = $3 where id = $4 \
+         returning id, tenant_id, space_id, title, status, position",
+    )
+    .bind(&req.title)
+    .bind(&req.status)
+    .bind(req.position)
+    .bind(card_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(card))
+}
+
+#[utoipa::path(delete, path = "/v1/cards/{card_id}", tag = "cards",
+    params(("card_id" = Uuid, Path, description = "Card id")),
+    responses((status = 204), (status = 401), (status = 403), (status = 404)))]
+pub async fn delete_card(
+    State(state): State<AppState>,
+    session: Session,
+    Path(card_id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let u = require_user(&session).await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let space_id: Option<Uuid> =
+        sqlx::query_scalar("select space_id from cards where id = $1")
+            .bind(card_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(space_id) = space_id else {
+        return Err(AppError::NotFound);
+    };
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "edit", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    sqlx::query("delete from cards where id = $1")
+        .bind(card_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}

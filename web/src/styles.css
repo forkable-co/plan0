@@ -53,3 +53,10 @@ li:hover { color: var(--accent); }
 .editor .ProseMirror:focus { outline: none; }
 
 select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; }
+
+.board { display: flex; gap: 12px; margin: 12px 0 20px; align-items: flex-start; }
+.column { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 90px; }
+.column.over { border-color: var(--accent); }
+.column h3 { font-size: 12px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.chip { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: rgba(127,127,127,0.1); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; cursor: grab; }
+.chip-x { margin: 0; padding: 0 6px; }
