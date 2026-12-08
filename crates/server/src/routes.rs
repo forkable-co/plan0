@@ -11,7 +11,7 @@ use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
     attachments, auth, cards, comments, grants, groups, invitations, members, pages, search,
-    settings, spaces,
+    settings, spaces, templates,
 };
 use utoipa::OpenApi;
 
@@ -52,6 +52,9 @@ pub fn build_router(
         .route("/v1/auth/logout", post(auth::logout))
         .route("/v1/auth/me", get(auth::me))
         .route("/v1/spaces", get(spaces::list_spaces).post(spaces::create_space))
+        .route("/v1/spaces/{space_id}/privacy", put(spaces::set_privacy))
+        .route("/v1/space-templates", get(templates::list_templates))
+        .route("/v1/space-templates/{key}", post(templates::create_from_template))
         .route(
             "/v1/spaces/{space_id}/pages",
             get(pages::list_pages).post(pages::create_page),
@@ -554,6 +557,52 @@ mod tests {
             .add_query_param("token", token.as_str())
             .await
             .assert_status(StatusCode::NOT_FOUND);
+
+        // Space templates + restricted spaces: admin creates a "People & HR"
+        // space from the template; it seeds pages and is private, so the plain
+        // member can't see it until it's opened.
+        let tmpls: Value = server.get("/v1/space-templates").await.json();
+        assert!(
+            tmpls
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t["key"] == json!("people") && t["is_private"] == json!(true)),
+            "people template is listed and private"
+        );
+        let hr = server.post("/v1/space-templates/people").json(&json!({})).await;
+        hr.assert_status(StatusCode::CREATED);
+        let hr: Value = hr.json();
+        let hr_id = hr["id"].as_str().unwrap().to_string();
+        assert_eq!(hr["is_private"], json!(true));
+        assert_eq!(hr["name"], json!("People & HR"));
+        let hr_pages: Value = server.get(&format!("/v1/spaces/{hr_id}/pages")).await.json();
+        assert_eq!(hr_pages.as_array().unwrap().len(), 3, "template seeded three pages");
+
+        // Admin sees the restricted space; the invited member does not.
+        let aspaces: Value = server.get("/v1/spaces").await.json();
+        assert!(
+            aspaces.as_array().unwrap().iter().any(|s| s["id"] == json!(hr_id)),
+            "admin sees the restricted space"
+        );
+        let gspaces: Value = guest.get("/v1/spaces").await.json();
+        assert!(
+            !gspaces.as_array().unwrap().iter().any(|s| s["id"] == json!(hr_id)),
+            "a plain member cannot see a restricted space"
+        );
+
+        // Opening it up lets the member see it (exercises the privacy toggle).
+        server
+            .put(&format!("/v1/spaces/{hr_id}/privacy"))
+            .json(&json!({ "is_private": false }))
+            .await
+            .assert_status_ok();
+        let gspaces: Value = guest.get("/v1/spaces").await.json();
+        assert!(
+            gspaces.as_array().unwrap().iter().any(|s| s["id"] == json!(hr_id)),
+            "member sees the space once it is opened"
+        );
+        server.delete(&format!("/v1/spaces/{hr_id}")).await.assert_status(StatusCode::NO_CONTENT);
 
         // Delete the page, then the whole space.
         server

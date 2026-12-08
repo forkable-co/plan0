@@ -63,29 +63,42 @@ pub async fn create_page(
     }
 
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let page = insert_page(&mut tx, u.tenant_id, space_id, &req.title, &req.body).await?;
+    tx.commit().await?;
+
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// Insert a page and its `parent` (→ space) tuple, within an existing
+/// tenant-scoped transaction. Shared by `create_page` and space templates.
+pub(crate) async fn insert_page(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: Uuid,
+    space_id: Uuid,
+    title: &str,
+    body: &str,
+) -> Result<Page, AppError> {
     let page = sqlx::query_as::<_, Page>(
         "insert into pages (tenant_id, space_id, title, body) values ($1, $2, $3, $4) \
          returning id, tenant_id, space_id, title, body, is_private",
     )
-    .bind(u.tenant_id)
+    .bind(tenant_id)
     .bind(space_id)
-    .bind(&req.title)
-    .bind(&req.body)
-    .fetch_one(&mut *tx)
+    .bind(title)
+    .bind(body)
+    .fetch_one(&mut **tx)
     .await?;
     sqlx::query(
         "insert into relationships \
          (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
          values ($1, 'page', $2, 'parent', 'space', $3)",
     )
-    .bind(u.tenant_id)
+    .bind(tenant_id)
     .bind(page.id)
     .bind(space_id)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
-
-    Ok((StatusCode::CREATED, Json(page)))
+    Ok(page)
 }
 
 /// List pages in a space the caller may `view`.

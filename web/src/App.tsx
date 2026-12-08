@@ -27,6 +27,7 @@ type Group = components["schemas"]["Group"];
 type GroupMember = components["schemas"]["GroupMember"];
 type Invitation = components["schemas"]["Invitation"];
 type InviteLookup = components["schemas"]["InviteLookup"];
+type TemplateInfo = components["schemas"]["TemplateInfo"];
 
 /// Token from an /invite/<token> link, if we're on one.
 function inviteTokenFromUrl(): string | null {
@@ -217,6 +218,7 @@ function AuthScreen({ onAuthed }: { onAuthed: (a: Auth) => void }) {
 
 function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
   const [spaces, setSpaces] = useState<Space[]>([]);
+  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [selected, setSelected] = useState<Space | null>(null);
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
@@ -229,7 +231,23 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
   }
   useEffect(() => {
     loadSpaces();
+    api.GET("/v1/space-templates").then(({ data }) => {
+      if (data) setTemplates(data);
+    });
   }, []);
+
+  async function createFromTemplate(key: string) {
+    setErr(null);
+    const { data, error } = await api.POST("/v1/space-templates/{key}", {
+      params: { path: { key } },
+      body: {},
+    });
+    if (error) setErr(msg(error));
+    else {
+      await loadSpaces();
+      if (data) setSelected(data);
+    }
+  }
 
   async function createSpace(e: FormEvent) {
     e.preventDefault();
@@ -269,7 +287,16 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     onLogout();
   }
 
-  if (selected) return <SpaceView space={selected} onBack={() => setSelected(null)} />;
+  if (selected)
+    return (
+      <SpaceView
+        space={selected}
+        onBack={() => {
+          setSelected(null);
+          loadSpaces();
+        }}
+      />
+    );
 
   return (
     <div>
@@ -306,6 +333,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
         {spaces.map((s) => (
           <li key={s.id} onClick={() => setSelected(s)}>
             <span>
+              {s.is_private && <span title="Restricted">🔒 </span>}
               {s.name} <span className="muted">/{s.slug}</span>
             </span>
             <button
@@ -321,21 +349,42 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
         ))}
         {spaces.length === 0 && <li className="muted">No spaces yet.</li>}
       </ul>
-      <form onSubmit={createSpace} className="card">
+      <div className="card">
         <h2>New space</h2>
-        <div className="row">
-          <div>
-            <label>Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} />
+        {templates.length > 0 && (
+          <>
+            <p className="muted">Start from a template:</p>
+            <ul>
+              {templates.map((t) => (
+                <li
+                  key={t.key}
+                  style={{ cursor: "pointer", display: "block" }}
+                  onClick={() => createFromTemplate(t.key)}
+                >
+                  {t.is_private && <span title="Restricted">🔒 </span>}
+                  <strong>{t.name}</strong>{" "}
+                  <span className="muted">— {t.description}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="muted">…or create a blank one:</p>
+          </>
+        )}
+        <form onSubmit={createSpace}>
+          <div className="row">
+            <div>
+              <label>Name</label>
+              <input value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div>
+              <label>Slug</label>
+              <input value={slug} onChange={(e) => setSlug(e.target.value)} />
+            </div>
+            <button type="submit">Create</button>
           </div>
-          <div>
-            <label>Slug</label>
-            <input value={slug} onChange={(e) => setSlug(e.target.value)} />
-          </div>
-          <button type="submit">Create</button>
-        </div>
+        </form>
         {err && <div className="err">{err}</div>}
-      </form>
+      </div>
       <MembersPanel />
       <GroupsPanel />
       <SettingsPanel />
@@ -491,7 +540,17 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [selected, setSelected] = useState<Page | null>(null);
   const [title, setTitle] = useState("");
+  const [isPrivate, setIsPrivate] = useState(space.is_private);
   const [err, setErr] = useState<string | null>(null);
+
+  async function togglePrivacy() {
+    const { data, error } = await api.PUT("/v1/spaces/{space_id}/privacy", {
+      params: { path: { space_id: space.id } },
+      body: { is_private: !isPrivate },
+    });
+    if (error) setErr(msg(error));
+    else if (data) setIsPrivate(data.is_private);
+  }
 
   async function loadPages() {
     const { data, error } = await api.GET("/v1/spaces/{space_id}/pages", {
@@ -540,7 +599,18 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
           ← Spaces
         </button>
       </p>
-      <h1>{space.name}</h1>
+      <h1>
+        {isPrivate && <span title="Restricted">🔒 </span>}
+        {space.name}
+      </h1>
+      <p className="muted">
+        {isPrivate
+          ? "Restricted — org admins and invited people only."
+          : "Open to everyone in the organisation."}{" "}
+        <button className="ghost" onClick={togglePrivacy}>
+          {isPrivate ? "Make open" : "Make restricted"}
+        </button>
+      </p>
       <Board spaceId={space.id} />
       <h2>Pages</h2>
       <ul>

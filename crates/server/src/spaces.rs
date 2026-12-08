@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 pub struct Space {
-    id: Uuid,
+    pub(crate) id: Uuid,
     tenant_id: Uuid,
     slug: String,
     name: String,
@@ -27,6 +27,11 @@ pub struct CreateSpace {
     slug: String,
     name: String,
     #[serde(default)]
+    is_private: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SpacePrivacy {
     is_private: bool,
 }
 
@@ -48,40 +53,64 @@ pub async fn create_space(
     }
 
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let space =
+        insert_space(&mut tx, u.tenant_id, u.user_id, &req.slug, &req.name, req.is_private).await?;
+    tx.commit().await?;
+
+    Ok((StatusCode::CREATED, Json(space)))
+}
+
+/// Insert a space plus its `parent` (→ org) and `owner` (→ creator) tuples,
+/// within an existing tenant-scoped transaction. Shared by `create_space` and
+/// space templates. A duplicate slug maps to a 409.
+pub(crate) async fn insert_space(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: Uuid,
+    owner: Uuid,
+    slug: &str,
+    name: &str,
+    is_private: bool,
+) -> Result<Space, AppError> {
     let space = sqlx::query_as::<_, Space>(
         "insert into spaces (tenant_id, slug, name, is_private) values ($1, $2, $3, $4) \
          returning id, tenant_id, slug, name, is_private",
     )
-    .bind(u.tenant_id)
-    .bind(&req.slug)
-    .bind(&req.name)
-    .bind(req.is_private)
-    .fetch_one(&mut *tx)
-    .await?;
+    .bind(tenant_id)
+    .bind(slug)
+    .bind(name)
+    .bind(is_private)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(|e| {
+        if e.as_database_error().map(|d| d.is_unique_violation()).unwrap_or(false) {
+            AppError::Conflict("a space with that slug already exists")
+        } else {
+            e.into()
+        }
+    })?;
 
     sqlx::query(
         "insert into relationships \
          (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
          values ($1, 'space', $2, 'parent', 'org', $3)",
     )
-    .bind(u.tenant_id)
+    .bind(tenant_id)
     .bind(space.id)
-    .bind(u.tenant_id)
-    .execute(&mut *tx)
+    .bind(tenant_id)
+    .execute(&mut **tx)
     .await?;
     sqlx::query(
         "insert into relationships \
          (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
          values ($1, 'space', $2, 'owner', 'user', $3)",
     )
-    .bind(u.tenant_id)
+    .bind(tenant_id)
     .bind(space.id)
-    .bind(u.user_id)
-    .execute(&mut *tx)
+    .bind(owner)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
 
-    Ok((StatusCode::CREATED, Json(space)))
+    Ok(space)
 }
 
 /// List the spaces in the tenant the current user may `view`.
@@ -111,6 +140,39 @@ pub async fn list_spaces(
         }
     }
     Ok(Json(visible))
+}
+
+/// Mark a space restricted (private) or open. Requires `manage` on the space.
+/// A restricted space no longer inherits view from the org, so general members
+/// can't see it; org admins and directly-granted people still can.
+#[utoipa::path(
+    put, path = "/v1/spaces/{space_id}/privacy", operation_id = "set_space_privacy",
+    request_body = SpacePrivacy, tag = "spaces",
+    params(("space_id" = Uuid, Path, description = "Space id")),
+    responses((status = 200, body = Space), (status = 401), (status = 403), (status = 404))
+)]
+pub async fn set_privacy(
+    State(state): State<AppState>,
+    session: Session,
+    axum::extract::Path(space_id): axum::extract::Path<Uuid>,
+    Json(req): Json<SpacePrivacy>,
+) -> Result<Json<Space>, AppError> {
+    let u = require_user(&session).await?;
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "manage", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let updated = sqlx::query_as::<_, Space>(
+        "update spaces set is_private = $1 where id = $2 \
+         returning id, tenant_id, slug, name, is_private",
+    )
+    .bind(req.is_private)
+    .bind(space_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    updated.map(Json).ok_or(AppError::NotFound)
 }
 
 /// Delete a space and everything in it (pages, cards, grants). Requires `manage`.
