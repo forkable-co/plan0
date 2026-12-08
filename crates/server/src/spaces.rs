@@ -1,0 +1,105 @@
+//! Space endpoints — the first authorization-enforced resource.
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use tower_sessions::Session;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::auth::require_user;
+use crate::authz::{ObjType, ObjectRef};
+use crate::error::AppError;
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Space {
+    id: Uuid,
+    tenant_id: Uuid,
+    slug: String,
+    name: String,
+    is_private: bool,
+}
+
+#[derive(Deserialize)]
+pub struct CreateSpace {
+    slug: String,
+    name: String,
+    #[serde(default)]
+    is_private: bool,
+}
+
+/// Create a space. Requires `manage` on the org; writes the `parent` and
+/// `owner` relationship tuples so the creator (and inheritance) take effect.
+pub async fn create_space(
+    State(state): State<AppState>,
+    session: Session,
+    Json(req): Json<CreateSpace>,
+) -> Result<(StatusCode, Json<Space>), AppError> {
+    let u = require_user(&session).await?;
+    let org = ObjectRef::new(ObjType::Org, u.tenant_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "manage", org).await? {
+        return Err(AppError::Forbidden);
+    }
+
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let space = sqlx::query_as::<_, Space>(
+        "insert into spaces (tenant_id, slug, name, is_private) values ($1, $2, $3, $4) \
+         returning id, tenant_id, slug, name, is_private",
+    )
+    .bind(u.tenant_id)
+    .bind(&req.slug)
+    .bind(&req.name)
+    .bind(req.is_private)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "insert into relationships \
+         (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
+         values ($1, 'space', $2, 'parent', 'org', $3)",
+    )
+    .bind(u.tenant_id)
+    .bind(space.id)
+    .bind(u.tenant_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "insert into relationships \
+         (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
+         values ($1, 'space', $2, 'owner', 'user', $3)",
+    )
+    .bind(u.tenant_id)
+    .bind(space.id)
+    .bind(u.user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok((StatusCode::CREATED, Json(space)))
+}
+
+/// List the spaces in the tenant the current user may `view`.
+pub async fn list_spaces(
+    State(state): State<AppState>,
+    session: Session,
+) -> Result<Json<Vec<Space>>, AppError> {
+    let u = require_user(&session).await?;
+
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let all = sqlx::query_as::<_, Space>(
+        "select id, tenant_id, slug, name, is_private from spaces order by name",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let mut visible = Vec::with_capacity(all.len());
+    for s in all {
+        let obj = ObjectRef::new(ObjType::Space, s.id);
+        if state.authz.check(u.tenant_id, u.user_id, "view", obj).await? {
+            visible.push(s);
+        }
+    }
+    Ok(Json(visible))
+}

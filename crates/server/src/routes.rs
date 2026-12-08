@@ -1,65 +1,94 @@
 use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Serialize;
 use serde_json::{Value, json};
-use uuid::Uuid;
+use tower_sessions::{MemoryStore, SessionManagerLayer};
 
 use crate::AppState;
 use crate::error::AppError;
+use crate::{auth, spaces};
 
-pub fn router(state: AppState) -> Router {
+/// Build the full application router, including the session layer.
+///
+/// Sessions use an in-memory store for now (fine for a single-process
+/// prototype; swap for a Postgres-backed store before horizontal scaling).
+pub fn build_router(state: AppState) -> Router {
+    let sessions = SessionManagerLayer::new(MemoryStore::default()).with_secure(false);
     Router::new()
         .route("/health", get(health))
-        .route("/v1/spaces", get(list_spaces))
+        .route("/v1/auth/signup", post(auth::signup))
+        .route("/v1/auth/login", post(auth::login))
+        .route("/v1/auth/logout", post(auth::logout))
+        .route("/v1/auth/me", get(auth::me))
+        .route("/v1/spaces", get(spaces::list_spaces).post(spaces::create_space))
         .with_state(state)
+        .layer(sessions)
 }
 
-/// Liveness + database connectivity probe.
 async fn health(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
     sqlx::query("select 1").execute(&state.pool).await?;
     Ok(Json(json!({ "status": "ok" })))
 }
 
-#[derive(Serialize, sqlx::FromRow)]
-struct Space {
-    id: Uuid,
-    tenant_id: Uuid,
-    slug: String,
-    name: String,
-    is_private: bool,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::authz::PgAuthz;
+    use axum::http::StatusCode;
+    use axum_test::TestServer;
+    use sqlx::PgPool;
+    use uuid::Uuid;
 
-/// Lists spaces for the tenant named in the `x-tenant-id` header, demonstrating
-/// the per-request tenant-isolation pattern: we set `app.tenant_id` as a
-/// transaction-local GUC, so Postgres row-level security filters rows to the
-/// active tenant — even if application code forgets a `WHERE tenant_id`.
-///
-/// (Tenant resolution is a stub here; real requests will derive the tenant from
-/// the authenticated session + subdomain, not a client-supplied header.)
-async fn list_spaces(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Vec<Space>>, AppError> {
-    let tenant_id = headers
-        .get("x-tenant-id")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .ok_or(AppError::BadRequest("missing or invalid x-tenant-id header"))?;
+    // End-to-end over HTTP with a real session cookie + Postgres. Ignored by
+    // default; run with a server up and DATABASE_URL set (see pg.rs).
+    #[tokio::test]
+    #[ignore]
+    async fn signup_create_and_list_spaces_enforced() -> anyhow::Result<()> {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL for the ignored test");
+        let pool = PgPool::connect(&url).await?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        let state = AppState { pool: pool.clone(), authz: PgAuthz::new(pool.clone()) };
 
-    let mut tx = state.pool.begin().await?;
-    sqlx::query("select set_config('app.tenant_id', $1, true)")
-        .bind(tenant_id.to_string())
-        .execute(&mut *tx)
-        .await?;
+        let mut server = TestServer::new(build_router(state));
+        server.save_cookies();
 
-    let spaces = sqlx::query_as::<_, Space>(
-        "select id, tenant_id, slug, name, is_private from spaces order by name",
-    )
-    .fetch_all(&mut *tx)
-    .await?;
+        // Unauthenticated write is rejected.
+        server
+            .post("/v1/spaces")
+            .json(&json!({ "slug": "x", "name": "X" }))
+            .await
+            .assert_status(StatusCode::UNAUTHORIZED);
 
-    tx.commit().await?;
-    Ok(Json(spaces))
+        // Sign up (creates org + admin, logs in via session cookie).
+        let email = format!("a-{}@example.test", Uuid::new_v4());
+        let org = format!("Org {}", Uuid::new_v4());
+        server
+            .post("/v1/auth/signup")
+            .json(&json!({
+                "email": email, "display_name": "A",
+                "password": "password123", "org_name": org
+            }))
+            .await
+            .assert_status_ok();
+
+        // As admin, creating a space succeeds (manage on org).
+        let slug = format!("s{}", Uuid::new_v4().simple());
+        server
+            .post("/v1/spaces")
+            .json(&json!({ "slug": slug, "name": "General" }))
+            .await
+            .assert_status(StatusCode::CREATED);
+
+        // And it is visible to the creator.
+        let resp = server.get("/v1/spaces").await;
+        resp.assert_status_ok();
+        let spaces: Value = resp.json();
+        let found = spaces
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["slug"] == serde_json::Value::String(slug.clone()));
+        assert!(found, "created space should be listed");
+        Ok(())
+    }
 }
