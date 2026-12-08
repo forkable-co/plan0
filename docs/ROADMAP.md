@@ -43,7 +43,7 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 ## 5. Platform, delivery & security
 - [x] **v1** CI (GitHub Actions)
 - [x] **v1** Security pass: headers, compression, body limit, request timeout, Secure cookies (config)
-- [ ] **v1** Rate limiting
+- [x] **v1** Rate limiting (per-IP via tower_governor; generous global + strict auth/token routes; RATE_LIMIT toggle)
 - [x] **v1** Self-host packaging: server + web Dockerfiles, nginx, prod compose
 - [~] **v1** Observability: tracing + request tracing in place; metrics/error-reporting TODO
 - [~] **v1** Email (lettre): transport + per-tenant sender branding + test send done; background-job queue TODO

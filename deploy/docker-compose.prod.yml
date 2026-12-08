@@ -27,6 +27,7 @@ services:
       DATABASE_URL: postgres://plan0_app:plan0_app@db:5432/plan0
       BIND_ADDR: 0.0.0.0:8080
       SECURE_COOKIES: ${SECURE_COOKIES:-0}
+      RATE_LIMIT: ${RATE_LIMIT:-true}
       RUST_LOG: info,plan0_server=info
       # Attachment storage. Default: files on a persistent volume. For S3-style
       # object storage instead, set STORAGE_BACKEND=s3 and the S3_*/AWS_* vars
