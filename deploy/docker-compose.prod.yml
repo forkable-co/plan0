@@ -1,0 +1,45 @@
+# Self-host deployment: Postgres + server + web (nginx) on one host.
+# Run from the repo root:  docker compose -f deploy/docker-compose.prod.yml up -d --build
+# Then open http://localhost:8080
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: plan0
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-plan0}
+      POSTGRES_DB: plan0
+    volumes:
+      - plan0-pg:/var/lib/postgresql
+      # Creates the non-superuser plan0_app role on first init.
+      - ../db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plan0"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  server:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgres://plan0_app:plan0_app@db:5432/plan0
+      BIND_ADDR: 0.0.0.0:8080
+      SECURE_COOKIES: ${SECURE_COOKIES:-0}
+      RUST_LOG: info,plan0_server=info
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - server
+
+volumes:
+  plan0-pg:
