@@ -11,8 +11,9 @@ use crate::AppState;
 use crate::auth::require_user;
 use crate::authz::{ObjType, ObjectRef};
 use crate::error::AppError;
+use utoipa::ToSchema;
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
 pub struct Space {
     id: Uuid,
     tenant_id: Uuid,
@@ -21,7 +22,7 @@ pub struct Space {
     is_private: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub struct CreateSpace {
     slug: String,
     name: String,
@@ -31,6 +32,10 @@ pub struct CreateSpace {
 
 /// Create a space. Requires `manage` on the org; writes the `parent` and
 /// `owner` relationship tuples so the creator (and inheritance) take effect.
+#[utoipa::path(
+    post, path = "/v1/spaces", request_body = CreateSpace, tag = "spaces",
+    responses((status = 201, body = Space), (status = 401), (status = 403))
+)]
 pub async fn create_space(
     State(state): State<AppState>,
     session: Session,
@@ -80,6 +85,10 @@ pub async fn create_space(
 }
 
 /// List the spaces in the tenant the current user may `view`.
+#[utoipa::path(
+    get, path = "/v1/spaces", tag = "spaces",
+    responses((status = 200, body = [Space]), (status = 401))
+)]
 pub async fn list_spaces(
     State(state): State<AppState>,
     session: Session,
