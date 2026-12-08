@@ -51,20 +51,9 @@ fn verify_password(pw: &str, hash: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn slugify(s: &str) -> String {
-    let mut out = String::new();
-    let mut prev_dash = false;
-    for c in s.trim().chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c.to_ascii_lowercase());
-            prev_dash = false;
-        } else if !prev_dash && !out.is_empty() {
-            out.push('-');
-            prev_dash = true;
-        }
-    }
-    let out = out.trim_matches('-').to_string();
-    if out.is_empty() { "org".into() } else { out }
+fn org_slug(name: &str) -> String {
+    let s = slug::slugify(name);
+    if s.is_empty() { "org".into() } else { s }
 }
 
 fn is_unique_violation(e: &sqlx::Error) -> bool {
@@ -100,7 +89,7 @@ pub async fn signup(
     // Org (tenant) and user live outside tenant-RLS.
     let tenant_id: Uuid =
         sqlx::query_scalar("insert into tenants (slug, name) values ($1, $2) returning id")
-            .bind(slugify(&req.org_name))
+            .bind(org_slug(&req.org_name))
             .bind(&req.org_name)
             .fetch_one(&state.pool)
             .await?;
