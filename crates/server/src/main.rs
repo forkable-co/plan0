@@ -10,6 +10,7 @@ mod members;
 mod openapi;
 mod pages;
 mod routes;
+mod search;
 mod spaces;
 
 use std::time::Duration;

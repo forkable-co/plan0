@@ -20,6 +20,7 @@ type Member = components["schemas"]["Member"];
 type GrantRow = components["schemas"]["GrantRow"];
 type Card = components["schemas"]["Card"];
 type Comment = components["schemas"]["Comment"];
+type SearchResult = components["schemas"]["SearchResult"];
 
 export function App() {
   const [me, setMe] = useState<Auth | null>(null);
@@ -144,6 +145,18 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     loadSpaces();
   }
 
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  async function doSearch(e: FormEvent) {
+    e.preventDefault();
+    const { data } = await api.GET("/v1/search", { params: { query: { q } } });
+    setResults(data ?? []);
+  }
+  function openResult(r: SearchResult) {
+    const sp = spaces.find((s) => s.id === r.space_id);
+    if (sp) setSelected(sp);
+  }
+
   async function logout() {
     await fetch("/v1/auth/logout", { method: "POST", credentials: "include" });
     onLogout();
@@ -159,6 +172,28 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           Log out
         </button>
       </p>
+      <form onSubmit={doSearch} className="row">
+        <div style={{ flex: 3 }}>
+          <input
+            placeholder="Search pages…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <button type="submit">Search</button>
+      </form>
+      {results.length > 0 && (
+        <ul>
+          {results.map((r) => (
+            <li key={r.page_id} onClick={() => openResult(r)}>
+              {r.title}{" "}
+              <span className="muted">
+                in {spaces.find((s) => s.id === r.space_id)?.name ?? "a space"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       <h2>Spaces</h2>
       <ul>
         {spaces.map((s) => (
