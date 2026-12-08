@@ -16,6 +16,9 @@ use utoipa::OpenApi;
         crate::pages::create_page,
         crate::pages::list_pages,
         crate::pages::update_page,
+        crate::members::list_members,
+        crate::members::add_member,
+        crate::members::remove_member,
     ),
     components(schemas(
         crate::auth::AuthResponse,
@@ -26,11 +29,14 @@ use utoipa::OpenApi;
         crate::pages::Page,
         crate::pages::CreatePage,
         crate::pages::UpdatePage,
+        crate::members::Member,
+        crate::members::AddMember,
     )),
     tags(
         (name = "auth", description = "Authentication"),
         (name = "spaces", description = "Spaces"),
-        (name = "pages", description = "Pages")
+        (name = "pages", description = "Pages"),
+        (name = "members", description = "Org membership")
     )
 )]
 pub struct ApiDoc;

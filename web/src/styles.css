@@ -51,3 +51,5 @@ li:hover { color: var(--accent); }
 .prose a { color: var(--accent); }
 .editor .ProseMirror { min-height: 140px; outline: none; }
 .editor .ProseMirror:focus { outline: none; }
+
+select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; }

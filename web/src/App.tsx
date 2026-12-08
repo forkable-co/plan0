@@ -10,6 +10,7 @@ import type { components } from "./api/schema";
 type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
 type Auth = components["schemas"]["AuthResponse"];
+type Member = components["schemas"]["Member"];
 
 export function App() {
   const [me, setMe] = useState<Auth | null>(null);
@@ -166,6 +167,78 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
         </div>
         {err && <div className="err">{err}</div>}
       </form>
+      <MembersPanel />
+    </div>
+  );
+}
+
+function MembersPanel() {
+  const [members, setMembers] = useState<Member[]>([]);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"member" | "admin">("member");
+  const [err, setErr] = useState<string | null>(null);
+
+  async function load() {
+    const { data, error } = await api.GET("/v1/members");
+    if (data) setMembers(data);
+    else setErr(msg(error));
+  }
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    const { error } = await api.POST("/v1/members", { body: { email, role } });
+    if (error) setErr(msg(error));
+    else {
+      setEmail("");
+      load();
+    }
+  }
+
+  async function remove(userId: string) {
+    await api.DELETE("/v1/members/{user_id}", {
+      params: { path: { user_id: userId } },
+    });
+    load();
+  }
+
+  return (
+    <div className="card">
+      <h2>Members</h2>
+      <ul>
+        {members.map((m) => (
+          <li key={m.user_id} style={{ cursor: "default" }}>
+            {m.display_name}{" "}
+            <span className="muted">
+              {m.email} · {m.role}
+            </span>{" "}
+            <button className="ghost" onClick={() => remove(m.user_id)}>
+              remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={add} className="row">
+        <div>
+          <label>Add member by email</label>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div>
+          <label>Role</label>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value as "member" | "admin")}
+          >
+            <option value="member">member</option>
+            <option value="admin">admin</option>
+          </select>
+        </div>
+        <button type="submit">Add</button>
+      </form>
+      {err && <div className="err">{err}</div>}
     </div>
   );
 }

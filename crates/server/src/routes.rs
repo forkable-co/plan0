@@ -1,5 +1,5 @@
 use axum::extract::State;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tower_sessions::{MemoryStore, SessionManagerLayer};
@@ -7,7 +7,7 @@ use tower_sessions::{MemoryStore, SessionManagerLayer};
 use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
-use crate::{auth, grants, pages, spaces};
+use crate::{auth, grants, members, pages, spaces};
 use utoipa::OpenApi;
 
 /// Build the full application router, including the session layer.
@@ -29,6 +29,8 @@ pub fn build_router(state: AppState) -> Router {
             get(pages::list_pages).post(pages::create_page),
         )
         .route("/v1/pages/{page_id}", put(pages::update_page))
+        .route("/v1/members", get(members::list_members).post(members::add_member))
+        .route("/v1/members/{user_id}", delete(members::remove_member))
         .route(
             "/v1/grants",
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
@@ -166,6 +168,42 @@ mod tests {
                 "object_type": "space", "object_id": space_id,
                 "relation": "viewer", "user_id": guest
             }))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+
+        // Members: the admin is listed; add a second user by email, then remove.
+        let listed: Value = server.get("/v1/members").await.json();
+        assert!(
+            listed
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|m| m["email"] == json!(email) && m["role"] == json!("admin")),
+            "admin should be listed as a member"
+        );
+        let other_email = format!("teammate-{}@example.test", Uuid::new_v4());
+        let other_id: Uuid = sqlx::query_scalar(
+            "insert into users (email, display_name) values ($1, 'Teammate') returning id",
+        )
+        .bind(&other_email)
+        .fetch_one(&pool)
+        .await?;
+        server
+            .post("/v1/members")
+            .json(&json!({ "email": other_email, "role": "member" }))
+            .await
+            .assert_status(StatusCode::CREATED);
+        let listed: Value = server.get("/v1/members").await.json();
+        assert!(
+            listed
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|m| m["email"] == json!(other_email) && m["role"] == json!("member")),
+            "added member should be listed"
+        );
+        server
+            .delete(&format!("/v1/members/{other_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
         Ok(())
