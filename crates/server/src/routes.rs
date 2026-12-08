@@ -1,8 +1,15 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use governor::middleware::NoOpMiddleware;
+use tower_governor::GovernorLayer;
+use tower_governor::governor::{GovernorConfig, GovernorConfigBuilder};
+use tower_governor::key_extractor::SmartIpKeyExtractor;
 use tower_sessions::SessionManagerLayer;
 use tower_sessions_sqlx_store::PostgresStore;
 
@@ -38,17 +45,39 @@ pub fn build_router(
     state: AppState,
     sessions: SessionManagerLayer<PostgresStore>,
     max_upload_bytes: usize,
+    rate_limit: bool,
 ) -> Router {
     // Attachment upload accepts a large raw body; every other route keeps a
     // tight 1 MiB default (applied globally below).
     let upload = post(attachments::upload_attachment)
         .layer(DefaultBodyLimit::max(max_upload_bytes));
 
-    Router::new()
-        .route("/health", get(health))
-        .route("/api-docs/openapi.json", get(openapi_json))
+    // Credential-stuffing / token-guessing surfaces get a stricter per-IP limit
+    // than the generous global one. Kept in a sub-router so the tight limiter
+    // applies to exactly these routes.
+    let sensitive = Router::new()
         .route("/v1/auth/signup", post(auth::signup))
         .route("/v1/auth/login", post(auth::login))
+        .route("/v1/invitations/lookup", get(invitations::lookup_invite))
+        .route("/v1/invitations/accept", post(invitations::accept_invite));
+    let sensitive = if rate_limit {
+        let cfg = Arc::new(
+            GovernorConfigBuilder::default()
+                .per_second(2)
+                .burst_size(10)
+                .key_extractor(SmartIpKeyExtractor)
+                .finish()
+                .expect("valid auth rate-limit config"),
+        );
+        spawn_limiter_cleanup(&cfg);
+        sensitive.layer(GovernorLayer::new(cfg))
+    } else {
+        sensitive
+    };
+
+    let router = Router::new()
+        .route("/health", get(health))
+        .route("/api-docs/openapi.json", get(openapi_json))
         .route("/v1/auth/logout", post(auth::logout))
         .route("/v1/auth/me", get(auth::me))
         .route("/v1/spaces", get(spaces::list_spaces).post(spaces::create_space))
@@ -72,8 +101,6 @@ pub fn build_router(
             get(invitations::list_invites).post(invitations::create_invite),
         )
         .route("/v1/invitations/{invitation_id}", delete(invitations::revoke_invite))
-        .route("/v1/invitations/lookup", get(invitations::lookup_invite))
-        .route("/v1/invitations/accept", post(invitations::accept_invite))
         .route(
             "/v1/spaces/{space_id}/cards",
             get(cards::list_cards).post(cards::create_card),
@@ -115,10 +142,40 @@ pub fn build_router(
             "/v1/grants",
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
         )
+        .merge(sensitive)
         .with_state(state)
         .layer(sessions)
         // Global body cap; the upload route overrides it with a larger limit.
-        .layer(DefaultBodyLimit::max(1024 * 1024))
+        .layer(DefaultBodyLimit::max(1024 * 1024));
+
+    // Generous global per-IP limiter, outermost so it sheds load before the
+    // session store or handlers are touched.
+    if rate_limit {
+        let cfg = Arc::new(
+            GovernorConfigBuilder::default()
+                .per_millisecond(50) // ~20 req/s sustained per IP
+                .burst_size(200)
+                .key_extractor(SmartIpKeyExtractor)
+                .finish()
+                .expect("valid global rate-limit config"),
+        );
+        spawn_limiter_cleanup(&cfg);
+        router.layer(GovernorLayer::new(cfg))
+    } else {
+        router
+    }
+}
+
+/// Periodically evict stale per-IP buckets so a limiter's memory stays bounded.
+fn spawn_limiter_cleanup(cfg: &Arc<GovernorConfig<SmartIpKeyExtractor, NoOpMiddleware>>) {
+    let limiter = cfg.limiter().clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            tick.tick().await;
+            limiter.retain_recent();
+        }
+    });
 }
 
 async fn health(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
@@ -162,7 +219,7 @@ mod tests {
             },
         };
 
-        let router = build_router(state, sessions, 25 * 1024 * 1024);
+        let router = build_router(state, sessions, 25 * 1024 * 1024, false);
         let mut server = TestServer::new(router.clone());
         server.save_cookies();
 
@@ -617,6 +674,46 @@ mod tests {
         assert!(
             spaces.as_array().unwrap().iter().all(|s| s["id"] != json!(space_id)),
             "deleted space should be gone"
+        );
+        Ok(())
+    }
+
+    // Rate limiting is enabled; the strict auth limiter (burst 10) must start
+    // returning 429 within a rapid burst of login attempts from one IP.
+    #[tokio::test]
+    #[ignore]
+    async fn rate_limit_blocks_auth_bursts() -> anyhow::Result<()> {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL for the ignored test");
+        let pool = PgPool::connect(&url).await?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        let sessions = session_layer(&pool, false).await?;
+        let state = AppState {
+            pool: pool.clone(),
+            authz: PgAuthz::new(pool.clone()),
+            store: std::sync::Arc::new(object_store::memory::InMemory::new()),
+            mailer: crate::email::Mailer::Memory(std::sync::Arc::new(std::sync::Mutex::new(
+                Vec::new(),
+            ))),
+            email_cfg: crate::email::EmailConfig {
+                app_name: "plan0".into(),
+                from: "plan0 <noreply@forkable.co>".parse().unwrap(),
+                base_url: "http://localhost:8080".into(),
+            },
+        };
+        let server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, true));
+
+        let mut statuses = Vec::new();
+        for _ in 0..20 {
+            let r = server
+                .post("/v1/auth/login")
+                .add_header("x-forwarded-for", "203.0.113.7")
+                .json(&json!({ "email": "nobody@example.test", "password": "x" }))
+                .await;
+            statuses.push(r.status_code());
+        }
+        assert!(
+            statuses.contains(&StatusCode::TOO_MANY_REQUESTS),
+            "a rapid login burst from one IP should be rate-limited, got {statuses:?}"
         );
         Ok(())
     }

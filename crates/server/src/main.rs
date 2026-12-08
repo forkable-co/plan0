@@ -82,7 +82,7 @@ async fn main() -> anyhow::Result<()> {
     let sessions = routes::session_layer(&pool, cfg.secure_cookies).await?;
     let state = AppState { pool, authz, store, mailer, email_cfg };
 
-    let app = routes::build_router(state, sessions, cfg.max_upload_bytes)
+    let app = routes::build_router(state, sessions, cfg.max_upload_bytes, cfg.rate_limit)
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
@@ -104,7 +104,10 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&cfg.bind_addr).await?;
     tracing::info!("listening on http://{}", cfg.bind_addr);
-    axum::serve(listener, app).await?;
+    // Connect-info so the rate limiter can fall back to the peer IP when no
+    // forwarding header is present (e.g. running without a reverse proxy).
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+        .await?;
 
     Ok(())
 }

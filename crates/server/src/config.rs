@@ -7,6 +7,9 @@ pub struct Config {
     pub secure_cookies: bool,
     /// Maximum attachment upload size, in bytes (default 25 MiB).
     pub max_upload_bytes: usize,
+    /// Per-IP rate limiting. Default on; disable behind a gateway that already
+    /// rate-limits (`RATE_LIMIT=false`).
+    pub rate_limit: bool,
 }
 
 impl Config {
@@ -26,6 +29,9 @@ impl Config {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(25 * 1024 * 1024),
+            rate_limit: std::env::var("RATE_LIMIT")
+                .map(|v| !(v == "false" || v == "0"))
+                .unwrap_or(true),
         })
     }
 }

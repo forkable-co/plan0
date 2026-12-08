@@ -11,6 +11,7 @@ anyhow = "1.0.105"
 argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8.9"
 dotenvy = "0.15.7"
+governor = { version = "0.10.4", default-features = false }
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "pool", "hostname"] }
 object_store = { version = "0.14.2", features = ["aws"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
@@ -23,6 +24,7 @@ tokio = { version = "1.54.1", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["compression-full", "limit", "set-header", "timeout", "trace"] }
 tower-sessions = "0.15.0"
 tower-sessions-sqlx-store = { version = "0.15", features = ["postgres"] }
+tower_governor = { version = "0.8.0", default-features = false, features = ["axum"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "5.5.0", features = ["uuid"] }
