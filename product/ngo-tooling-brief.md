@@ -1,9 +1,8 @@
 # Product brief — NGO back-office tooling (working title: *Forkable Ops*)
 
-> **Status:** Draft v0.1 — derived from the capability-prioritisation exercise
-> (see the live matrix + the ranking it produced, 2026-12-08). Everything below
-> the "Open questions" line depends on answers only the founders have; treat the
-> thesis as provisional until those are filled.
+> **Status:** Draft v0.2 — derived from the capability-prioritisation exercise
+> (see the live matrix + the ranking it produced, 2026-12-08). Founder open
+> questions now answered (see "Decisions" below); the thesis and scope stand.
 
 ## 1. Why this exists
 
@@ -115,30 +114,37 @@ double cost:
 
 This keeps both doors open while shipping something real first.
 
-## 6. Relationship to the original goal
+## 6. Positioning & relationship to the original goal
 
-Building this does **not** make the founding team ready to work *now*. Keep a
-disposable stopgap (OpenProject or a Notion trial) for current planning; this is
-a separate product track, not a blocker for launch.
+- **Standalone product** — independent of care0 (no shared codebase, users or
+  roadmap). This is product #2 in its own right, not a care0 feature.
+- **Forkable is user zero** — the founders will run this for their own planning
+  (the six-area hub discussed at the outset), so dogfooding *is* the first
+  validation loop. v1 should cover the founders' own back-office needs.
+- Building it still does **not** make the team ready to work *now*: keep a
+  disposable stopgap (OpenProject or a Notion trial) for current planning until
+  v1 is usable.
 
 ---
 
-## Open questions (founders only — gate the conclusions above)
+## Decisions (resolved)
 
-1. **care0 relationship.** Does this share users, domain, codebase or team with
-   care0? Same NGOs? → Is this product #2, or a feature of care0?
-2. **Target NGO profile.** Size, sub-sector (health vs social services), and
-   technical capacity — will *they* run it, or will Forkable host for them?
-3. ~~**Delivery model.**~~ **Resolved:** hybrid, multi-tenant architecture from
-   day one, self-host/single-tenant launched first, managed second (see §5).
-   Remaining sub-question: confirm self-host-first vs managed-first.
-4. **Capacity & timeline.** Who builds it, how much time, and before or after
-   Forkable's own launch?
-5. **Dogfood?** Is this also the founders' own planning tool (user zero), or
-   purely a product for others?
+1. **care0 relationship — separate product.** Independent of care0; product #2
+   in its own right (see §6).
+2. **Target NGO profile — broad.** Not narrowed by sub-sector: serves both
+   health and social-sector NGOs. Technical capacity varies across targets,
+   which is exactly why delivery is hybrid (§5).
+3. **Delivery model — hybrid.** Multi-tenant architecture from day one,
+   self-host/single-tenant launched first, managed second (§5).
+4. **Capacity & timeline — not gating.** Resourced as available; timeline
+   affects only *when* the spike and v1 happen, not the brief's conclusions.
+5. **Dogfood — yes.** Forkable is user zero; v1 must cover the founders' own
+   back-office planning (§6).
 
 ## Suggested next steps
 
-1. Founders answer Q1–Q5.
-2. Run the ~1-week base-vs-greenfield spike (§4) once Q3 is settled.
-3. Turn this into a one-pager + a thin v1 feature list for the first build cycle.
+1. Run the ~1-week base-vs-greenfield spike (§4) — the candidates must satisfy
+   the multi-tenancy filter (§5).
+2. Draft a thin v1 feature list anchored on (a) the permission wedge and (b) the
+   founders' own dogfood needs.
+3. Turn this brief into a one-pager for the first build cycle.
