@@ -7,6 +7,7 @@ mod config;
 mod db;
 mod email;
 mod error;
+mod export;
 mod grants;
 mod groups;
 mod invitations;

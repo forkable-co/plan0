@@ -42,6 +42,7 @@ use utoipa::OpenApi;
         crate::settings::get_email_settings,
         crate::settings::update_email_settings,
         crate::settings::send_test_email,
+        crate::export::export,
         crate::invitations::create_invite,
         crate::invitations::list_invites,
         crate::invitations::revoke_invite,
