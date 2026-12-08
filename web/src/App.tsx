@@ -136,6 +136,13 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     }
   }
 
+  async function deleteSpace(id: string) {
+    await api.DELETE("/v1/spaces/{space_id}", {
+      params: { path: { space_id: id } },
+    });
+    loadSpaces();
+  }
+
   async function logout() {
     await fetch("/v1/auth/logout", { method: "POST", credentials: "include" });
     onLogout();
@@ -155,7 +162,18 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
       <ul>
         {spaces.map((s) => (
           <li key={s.id} onClick={() => setSelected(s)}>
-            {s.name} <span className="muted">/{s.slug}</span>
+            <span>
+              {s.name} <span className="muted">/{s.slug}</span>
+            </span>
+            <button
+              className="ghost chip-x"
+              onClick={(e) => {
+                e.stopPropagation();
+                deleteSpace(s.id);
+              }}
+            >
+              delete
+            </button>
           </li>
         ))}
         {spaces.length === 0 && <li className="muted">No spaces yet.</li>}
@@ -355,6 +373,13 @@ function PageDetail({
     }
   }
 
+  async function del() {
+    await api.DELETE("/v1/pages/{page_id}", {
+      params: { path: { page_id: page.id } },
+    });
+    onBack();
+  }
+
   return (
     <div>
       <p>
@@ -376,7 +401,10 @@ function PageDetail({
               {page.body || "_This page is empty._"}
             </ReactMarkdown>
           </div>
-          <button onClick={() => setEditing(true)}>Edit</button>
+          <button onClick={() => setEditing(true)}>Edit</button>{" "}
+          <button className="ghost" onClick={del}>
+            Delete
+          </button>
         </>
       )}
       {!editing && <SharePanel objectType="page" objectId={page.id} />}

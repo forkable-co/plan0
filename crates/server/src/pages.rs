@@ -148,3 +148,30 @@ pub async fn update_page(
 
     updated.map(Json).ok_or(AppError::NotFound)
 }
+
+/// Delete a page (and its access grants). Requires `edit` on the page.
+#[utoipa::path(delete, path = "/v1/pages/{page_id}", tag = "pages",
+    params(("page_id" = Uuid, Path, description = "Page id")),
+    responses((status = 204), (status = 401), (status = 403)))]
+pub async fn delete_page(
+    State(state): State<AppState>,
+    session: Session,
+    Path(page_id): Path<Uuid>,
+) -> Result<axum::http::StatusCode, AppError> {
+    let u = require_user(&session).await?;
+    let page = ObjectRef::new(ObjType::Page, page_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "edit", page).await? {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    sqlx::query("delete from relationships where object_type = 'page' and object_id = $1")
+        .bind(page_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("delete from pages where id = $1")
+        .bind(page_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}

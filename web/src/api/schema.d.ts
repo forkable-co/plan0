@@ -135,7 +135,8 @@ export interface paths {
         /** Update a page's title/body. Requires `edit` on the page. */
         put: operations["update_page"];
         post?: never;
-        delete?: never;
+        /** Delete a page (and its access grants). Requires `edit` on the page. */
+        delete: operations["delete_page"];
         options?: never;
         head?: never;
         patch?: never;
@@ -157,6 +158,23 @@ export interface paths {
          */
         post: operations["create_space"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{space_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a space and everything in it (pages, cards, grants). Requires `manage`. */
+        delete: operations["delete_space"];
         options?: never;
         head?: never;
         patch?: never;
@@ -753,6 +771,38 @@ export interface operations {
             };
         };
     };
+    delete_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Page id */
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_spaces: {
         parameters: {
             query?: never;
@@ -798,6 +848,38 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Space"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {
