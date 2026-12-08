@@ -32,6 +32,10 @@ use utoipa::OpenApi;
         crate::comments::list_comments,
         crate::comments::create_comment,
         crate::comments::delete_comment,
+        crate::attachments::upload_attachment,
+        crate::attachments::list_attachments,
+        crate::attachments::download_attachment,
+        crate::attachments::delete_attachment,
         crate::search::search,
         crate::groups::list_groups,
         crate::groups::create_group,
@@ -59,6 +63,7 @@ use utoipa::OpenApi;
         crate::cards::UpdateCard,
         crate::comments::Comment,
         crate::comments::CreateComment,
+        crate::attachments::Attachment,
         crate::search::SearchResult,
         crate::groups::Group,
         crate::groups::CreateGroup,
@@ -73,6 +78,7 @@ use utoipa::OpenApi;
         (name = "grants", description = "Access grants"),
         (name = "cards", description = "Board cards"),
         (name = "comments", description = "Page comments"),
+        (name = "attachments", description = "Page file attachments"),
         (name = "search", description = "Search"),
         (name = "groups", description = "Groups / teams")
     )

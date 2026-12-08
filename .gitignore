@@ -1,3 +1,5 @@
 /target
 **/*.rs.bk
 .env
+# Default local attachment-storage directory (STORAGE_BACKEND=local)
+/data

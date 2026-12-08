@@ -28,6 +28,20 @@ services:
       BIND_ADDR: 0.0.0.0:8080
       SECURE_COOKIES: ${SECURE_COOKIES:-0}
       RUST_LOG: info,plan0_server=info
+      # Attachment storage. Default: files on a persistent volume. For S3-style
+      # object storage instead, set STORAGE_BACKEND=s3 and the S3_*/AWS_* vars
+      # (see .env.example) and you can drop the volume below.
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      STORAGE_LOCAL_PATH: /data/attachments
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ALLOW_HTTP: ${S3_ALLOW_HTTP:-0}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
+    volumes:
+      - plan0-attachments:/data/attachments
     depends_on:
       db:
         condition: service_healthy
@@ -43,3 +57,4 @@ services:
 
 volumes:
   plan0-pg:
+  plan0-attachments:

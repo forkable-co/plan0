@@ -5,6 +5,8 @@ pub struct Config {
     pub db_max_connections: u32,
     /// Mark session cookies Secure (HTTPS-only). Enable in production.
     pub secure_cookies: bool,
+    /// Maximum attachment upload size, in bytes (default 25 MiB).
+    pub max_upload_bytes: usize,
 }
 
 impl Config {
@@ -20,6 +22,10 @@ impl Config {
             secure_cookies: std::env::var("SECURE_COOKIES")
                 .map(|v| v == "true" || v == "1")
                 .unwrap_or(false),
+            max_upload_bytes: std::env::var("MAX_UPLOAD_BYTES")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(25 * 1024 * 1024),
         })
     }
 }

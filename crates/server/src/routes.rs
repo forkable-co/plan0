@@ -1,4 +1,4 @@
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
@@ -9,7 +9,9 @@ use tower_sessions_sqlx_store::PostgresStore;
 use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
-use crate::{auth, cards, comments, grants, groups, members, pages, search, spaces};
+use crate::{
+    attachments, auth, cards, comments, grants, groups, members, pages, search, spaces,
+};
 use utoipa::OpenApi;
 
 /// Build the full application router, including the session layer.
@@ -34,7 +36,13 @@ pub async fn session_layer(
 pub fn build_router(
     state: AppState,
     sessions: SessionManagerLayer<PostgresStore>,
+    max_upload_bytes: usize,
 ) -> Router {
+    // Attachment upload accepts a large raw body; every other route keeps a
+    // tight 1 MiB default (applied globally below).
+    let upload = post(attachments::upload_attachment)
+        .layer(DefaultBodyLimit::max(max_upload_bytes));
+
     Router::new()
         .route("/health", get(health))
         .route("/api-docs/openapi.json", get(openapi_json))
@@ -68,6 +76,14 @@ pub fn build_router(
             get(comments::list_comments).post(comments::create_comment),
         )
         .route("/v1/comments/{comment_id}", delete(comments::delete_comment))
+        .route(
+            "/v1/pages/{page_id}/attachments",
+            get(attachments::list_attachments).merge(upload),
+        )
+        .route(
+            "/v1/attachments/{attachment_id}",
+            get(attachments::download_attachment).delete(attachments::delete_attachment),
+        )
         .route("/v1/search", get(search::search))
         .route("/v1/groups", get(groups::list_groups).post(groups::create_group))
         .route("/v1/groups/{group_id}", delete(groups::delete_group))
@@ -85,6 +101,8 @@ pub fn build_router(
         )
         .with_state(state)
         .layer(sessions)
+        // Global body cap; the upload route overrides it with a larger limit.
+        .layer(DefaultBodyLimit::max(1024 * 1024))
 }
 
 async fn health(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
@@ -115,9 +133,13 @@ mod tests {
         let pool = PgPool::connect(&url).await?;
         sqlx::migrate!("./migrations").run(&pool).await?;
         let sessions = session_layer(&pool, false).await?;
-        let state = AppState { pool: pool.clone(), authz: PgAuthz::new(pool.clone()) };
+        let state = AppState {
+            pool: pool.clone(),
+            authz: PgAuthz::new(pool.clone()),
+            store: std::sync::Arc::new(object_store::memory::InMemory::new()),
+        };
 
-        let mut server = TestServer::new(build_router(state, sessions));
+        let mut server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024));
         server.save_cookies();
 
         // Unauthenticated write is rejected.
@@ -358,6 +380,45 @@ mod tests {
             .delete(&format!("/v1/comments/{comment_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
+
+        // Attachments: upload raw bytes, list, download (bytes round-trip), delete.
+        let up = server
+            .post(&format!("/v1/pages/{page_id}/attachments"))
+            .add_query_param("filename", "notes.txt")
+            .content_type("text/plain")
+            .bytes(axum::body::Bytes::from_static(b"hello attachment"))
+            .await;
+        up.assert_status(StatusCode::CREATED);
+        let att: Value = up.json();
+        let att_id = att["id"].as_str().unwrap().to_string();
+        assert_eq!(att["filename"], json!("notes.txt"));
+        assert_eq!(att["byte_size"], json!(16));
+
+        let atts: Value = server
+            .get(&format!("/v1/pages/{page_id}/attachments"))
+            .await
+            .json();
+        assert!(
+            atts.as_array().unwrap().iter().any(|a| a["id"] == json!(att_id)),
+            "uploaded attachment should be listed"
+        );
+
+        let dl = server.get(&format!("/v1/attachments/{att_id}")).await;
+        dl.assert_status_ok();
+        assert_eq!(dl.text(), "hello attachment", "bytes round-trip through the store");
+
+        server
+            .delete(&format!("/v1/attachments/{att_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+        let atts: Value = server
+            .get(&format!("/v1/pages/{page_id}/attachments"))
+            .await
+            .json();
+        assert!(
+            !atts.as_array().unwrap().iter().any(|a| a["id"] == json!(att_id)),
+            "deleted attachment should be gone"
+        );
 
         // Search finds the page by title.
         let results: Value = server

@@ -20,6 +20,7 @@ type Member = components["schemas"]["Member"];
 type GrantRow = components["schemas"]["GrantRow"];
 type Card = components["schemas"]["Card"];
 type Comment = components["schemas"]["Comment"];
+type Attachment = components["schemas"]["Attachment"];
 type SearchResult = components["schemas"]["SearchResult"];
 type Group = components["schemas"]["Group"];
 type GroupMember = components["schemas"]["GroupMember"];
@@ -469,6 +470,7 @@ function PageDetail({
           </button>
         </>
       )}
+      {!editing && <Attachments pageId={page.id} />}
       {!editing && <Comments pageId={page.id} />}
       {!editing && <SharePanel objectType="page" objectId={page.id} />}
       {err && <div className="err">{err}</div>}
@@ -782,6 +784,91 @@ function CardChip({ card, onDelete }: { card: Card; onDelete: () => void }) {
       >
         ×
       </button>
+    </div>
+  );
+}
+
+function prettyBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function Attachments({ pageId }: { pageId: string }) {
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function load() {
+    const { data } = await api.GET("/v1/pages/{page_id}/attachments", {
+      params: { path: { page_id: pageId } },
+    });
+    if (data) setFiles(data);
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageId]);
+
+  async function upload(e: FormEvent) {
+    e.preventDefault();
+    const input = (e.currentTarget as HTMLFormElement).elements.namedItem(
+      "file",
+    ) as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    setErr(null);
+    // Raw binary upload — openapi-fetch is JSON-oriented, so use fetch directly.
+    const res = await fetch(
+      `/v1/pages/${pageId}/attachments?filename=${encodeURIComponent(file.name)}`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      },
+    );
+    setBusy(false);
+    if (!res.ok) {
+      setErr(res.status === 413 ? "File too large." : `Upload failed (${res.status}).`);
+      return;
+    }
+    input.value = "";
+    load();
+  }
+
+  async function del(id: string) {
+    await api.DELETE("/v1/attachments/{attachment_id}", {
+      params: { path: { attachment_id: id } },
+    });
+    load();
+  }
+
+  return (
+    <div className="card">
+      <h2>Attachments</h2>
+      <ul>
+        {files.map((f) => (
+          <li key={f.id} style={{ cursor: "default", display: "block" }}>
+            <a href={`/v1/attachments/${f.id}`} target="_blank" rel="noreferrer">
+              {f.filename}
+            </a>{" "}
+            <span className="muted">({prettyBytes(f.byte_size)})</span>{" "}
+            <button className="ghost chip-x" onClick={() => del(f.id)}>
+              ×
+            </button>
+          </li>
+        ))}
+        {files.length === 0 && <li className="muted">No attachments yet.</li>}
+      </ul>
+      <form onSubmit={upload} className="row">
+        <input type="file" name="file" />
+        <button type="submit" disabled={busy}>
+          {busy ? "Uploading…" : "Upload"}
+        </button>
+      </form>
+      {err && <div className="err">{err}</div>}
     </div>
   );
 }
