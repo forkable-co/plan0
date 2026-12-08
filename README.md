@@ -21,7 +21,13 @@ architecture and upstream-component map.
   tuples under RLS and evaluates them with the same engine
   (`migrations/0002_authz.sql`); an ignored integration test exercises it
   end-to-end against Postgres as the non-superuser role.
-- Health check and a demo tenant-scoped `/v1/spaces` endpoint.
+- **Authentication**: argon2 password signup/login, session cookie carrying the
+  user + active tenant (`/v1/auth/signup|login|logout|me`). Login discovers the
+  user's tenant via a self-membership RLS policy (`migrations/0003`).
+- **Authorization live on requests**: `POST /v1/spaces` requires `manage` on the
+  org and writes the `parent`/`owner` tuples; `GET /v1/spaces` returns only
+  spaces the caller may `view`. An ignored HTTP integration test proves the flow
+  end-to-end (401 unauthenticated → 201 as admin → listed).
 
 ## Dev quickstart
 

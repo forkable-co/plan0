@@ -1,7 +1,10 @@
+mod auth;
 mod authz;
 mod config;
+mod db;
 mod error;
 mod routes;
+mod spaces;
 
 use sqlx::postgres::PgPoolOptions;
 use tower_http::trace::TraceLayer;
@@ -15,9 +18,7 @@ use crate::config::Config;
 pub struct AppState {
     pub pool: sqlx::PgPool,
     /// Postgres-backed ReBAC authorizer — the product's core differentiator.
-    /// See `authz/` and `docs/tech-architecture.md` (Decision 1). Wired here;
-    /// route-level enforcement arrives with authentication.
-    #[allow(dead_code)]
+    /// Enforced in the space handlers; see `docs/tech-architecture.md`.
     pub authz: PgAuthz,
 }
 
@@ -44,7 +45,7 @@ async fn main() -> anyhow::Result<()> {
     let authz = PgAuthz::new(pool.clone());
     let state = AppState { pool, authz };
 
-    let app = routes::router(state).layer(TraceLayer::new_for_http());
+    let app = routes::build_router(state).layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(&cfg.bind_addr).await?;
     tracing::info!("listening on http://{}", cfg.bind_addr);
