@@ -1,9 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "tiptap-markdown";
+import {
+  DndContext,
+  useDraggable,
+  useDroppable,
+  type DragEndEvent,
+} from "@dnd-kit/core";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
 
@@ -12,6 +18,7 @@ type Page = components["schemas"]["Page"];
 type Auth = components["schemas"]["AuthResponse"];
 type Member = components["schemas"]["Member"];
 type GrantRow = components["schemas"]["GrantRow"];
+type Card = components["schemas"]["Card"];
 
 export function App() {
   const [me, setMe] = useState<Auth | null>(null);
@@ -298,6 +305,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
         </button>
       </p>
       <h1>{space.name}</h1>
+      <Board spaceId={space.id} />
       <h2>Pages</h2>
       <ul>
         {pages.map((p) => (
@@ -516,6 +524,133 @@ function SharePanel({
         <button type="submit">Grant</button>
       </form>
       {err && <div className="err">{err}</div>}
+    </div>
+  );
+}
+
+const COLUMNS: { key: string; label: string }[] = [
+  { key: "todo", label: "To do" },
+  { key: "doing", label: "Doing" },
+  { key: "done", label: "Done" },
+];
+
+function Board({ spaceId }: { spaceId: string }) {
+  const [cards, setCards] = useState<Card[]>([]);
+  const [title, setTitle] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  async function load() {
+    const { data, error } = await api.GET("/v1/spaces/{space_id}/cards", {
+      params: { path: { space_id: spaceId } },
+    });
+    if (data) setCards(data);
+    else setErr(msg(error));
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spaceId]);
+
+  async function addCard(e: FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    const { error } = await api.POST("/v1/spaces/{space_id}/cards", {
+      params: { path: { space_id: spaceId } },
+      body: { title },
+    });
+    if (error) setErr(msg(error));
+    else {
+      setTitle("");
+      load();
+    }
+  }
+
+  async function onDragEnd(ev: DragEndEvent) {
+    const cardId = String(ev.active.id);
+    const toStatus = ev.over ? String(ev.over.id) : undefined;
+    const card = cards.find((c) => c.id === cardId);
+    if (!toStatus || !card || card.status === toStatus) return;
+    const maxPos = Math.max(
+      0,
+      ...cards.filter((c) => c.status === toStatus).map((c) => c.position),
+    );
+    setCards((cs) => cs.map((c) => (c.id === cardId ? { ...c, status: toStatus } : c)));
+    await api.PUT("/v1/cards/{card_id}", {
+      params: { path: { card_id: cardId } },
+      body: { title: card.title, status: toStatus, position: maxPos + 1 },
+    });
+    load();
+  }
+
+  async function del(id: string) {
+    await api.DELETE("/v1/cards/{card_id}", { params: { path: { card_id: id } } });
+    load();
+  }
+
+  return (
+    <div>
+      <h2>Board</h2>
+      <form onSubmit={addCard} className="row">
+        <div style={{ flex: 2 }}>
+          <input
+            placeholder="New card…"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </div>
+        <button type="submit">Add</button>
+      </form>
+      <DndContext onDragEnd={onDragEnd}>
+        <div className="board">
+          {COLUMNS.map((col) => (
+            <Column key={col.key} id={col.key} label={col.label}>
+              {cards
+                .filter((c) => c.status === col.key)
+                .map((c) => (
+                  <CardChip key={c.id} card={c} onDelete={() => del(c.id)} />
+                ))}
+            </Column>
+          ))}
+        </div>
+      </DndContext>
+      {err && <div className="err">{err}</div>}
+    </div>
+  );
+}
+
+function Column({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <div ref={setNodeRef} className={"column" + (isOver ? " over" : "")}>
+      <h3>{label}</h3>
+      {children}
+    </div>
+  );
+}
+
+function CardChip({ card, onDelete }: { card: Card; onDelete: () => void }) {
+  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: card.id });
+  const style = transform
+    ? { transform: `translate(${transform.x}px, ${transform.y}px)` }
+    : undefined;
+  return (
+    <div ref={setNodeRef} style={style} className="chip" {...listeners} {...attributes}>
+      <span>{card.title}</span>
+      <button
+        className="ghost chip-x"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={onDelete}
+      >
+        ×
+      </button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 mod auth;
 mod authz;
+mod cards;
 mod config;
 mod db;
 mod error;
