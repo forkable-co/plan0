@@ -294,6 +294,26 @@
         }
       }
     },
+    "/v1/export": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Download the full tenant export as JSON. Requires org `manage`.",
+        "operationId": "export",
+        "responses": {
+          "200": {
+            "description": "Full tenant export as JSON"
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/grants": {
       "get": {
         "tags": [

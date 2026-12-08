@@ -17,8 +17,8 @@ use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
-    attachments, auth, cards, comments, grants, groups, invitations, members, pages, search,
-    settings, spaces, templates,
+    attachments, auth, cards, comments, export, grants, groups, invitations, members, pages,
+    search, settings, spaces, templates,
 };
 use utoipa::OpenApi;
 
@@ -127,6 +127,7 @@ pub fn build_router(
             get(settings::get_email_settings).put(settings::update_email_settings),
         )
         .route("/v1/settings/email/test", post(settings::send_test_email))
+        .route("/v1/export", get(export::export))
         .route("/v1/search", get(search::search))
         .route("/v1/groups", get(groups::list_groups).post(groups::create_group))
         .route("/v1/groups/{group_id}", delete(groups::delete_group))
@@ -660,6 +661,25 @@ mod tests {
             "member sees the space once it is opened"
         );
         server.delete(&format!("/v1/spaces/{hr_id}")).await.assert_status(StatusCode::NO_CONTENT);
+
+        // Data export: admin downloads the whole tenant as JSON.
+        let exp = server.get("/v1/export").await;
+        exp.assert_status_ok();
+        let doc: Value = exp.json();
+        assert_eq!(doc["format"], json!("plan0.export"));
+        assert_eq!(doc["org"]["name"], json!(org));
+        assert!(
+            doc["spaces"].as_array().unwrap().iter().any(|s| {
+                s["id"] == json!(space_id)
+                    && s["pages"].as_array().unwrap().iter().any(|p| p["title"] == json!("Welcome"))
+            }),
+            "export includes the space and its page"
+        );
+        assert!(
+            doc["members"].as_array().unwrap().iter().any(|m| m["email"] == json!(email)),
+            "export includes members"
+        );
+        assert!(!doc["grants"].as_array().unwrap().is_empty(), "export includes the sharing graph");
 
         // Delete the page, then the whole space.
         server

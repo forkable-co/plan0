@@ -1107,6 +1107,12 @@ function SettingsPanel() {
       </form>
       {note && <div className="muted">{note}</div>}
       {err && <div className="err">{err}</div>}
+
+      <h2>Data export</h2>
+      <p className="muted">
+        Download your organisation's content as JSON — no lock-in.
+      </p>
+      <a href="/v1/export">Export all data (JSON)</a>
     </div>
   );
 }
