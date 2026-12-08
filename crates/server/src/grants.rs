@@ -15,9 +15,19 @@ use crate::AppState;
 use crate::auth::{CurrentUser, require_user};
 use crate::authz::{ObjType, ObjectRef};
 use crate::error::AppError;
+use utoipa::{IntoParams, ToSchema};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub struct GrantReq {
+    object_type: String,
+    object_id: Uuid,
+    relation: String,
+    user_id: Uuid,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct GrantKey {
     object_type: String,
     object_id: Uuid,
     relation: String,
@@ -56,6 +66,8 @@ async fn require_manage(
     }
 }
 
+#[utoipa::path(post, path = "/v1/grants", request_body = GrantReq, tag = "grants",
+    responses((status = 201), (status = 400), (status = 401), (status = 403)))]
 pub async fn grant(
     State(state): State<AppState>,
     session: Session,
@@ -85,10 +97,12 @@ pub async fn grant(
     Ok(StatusCode::CREATED)
 }
 
+#[utoipa::path(delete, path = "/v1/grants", params(GrantKey), tag = "grants",
+    responses((status = 204), (status = 401), (status = 403)))]
 pub async fn revoke(
     State(state): State<AppState>,
     session: Session,
-    Json(req): Json<GrantReq>,
+    Query(req): Query<GrantKey>,
 ) -> Result<StatusCode, AppError> {
     let u = require_user(&session).await?;
     let object = parse_object(&req.object_type, req.object_id)?;
@@ -110,13 +124,14 @@ pub async fn revoke(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct GrantQuery {
     object_type: String,
     object_id: Uuid,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
 pub struct GrantRow {
     relation: String,
     subject_type: String,
@@ -125,6 +140,8 @@ pub struct GrantRow {
 }
 
 /// List the relationship tuples on an object (requires `manage`).
+#[utoipa::path(get, path = "/v1/grants", params(GrantQuery), tag = "grants",
+    responses((status = 200, body = [GrantRow]), (status = 401), (status = 403)))]
 pub async fn list_grants(
     State(state): State<AppState>,
     session: Session,

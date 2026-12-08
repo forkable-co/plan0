@@ -11,6 +11,7 @@ type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
 type Auth = components["schemas"]["AuthResponse"];
 type Member = components["schemas"]["Member"];
+type GrantRow = components["schemas"]["GrantRow"];
 
 export function App() {
   const [me, setMe] = useState<Auth | null>(null);
@@ -313,6 +314,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
         <button type="submit">Create</button>
         {err && <div className="err">{err}</div>}
       </form>
+      <SharePanel objectType="space" objectId={space.id} />
     </div>
   );
 }
@@ -369,6 +371,7 @@ function PageDetail({
           <button onClick={() => setEditing(true)}>Edit</button>
         </>
       )}
+      {!editing && <SharePanel objectType="page" objectId={page.id} />}
       {err && <div className="err">{err}</div>}
     </div>
   );
@@ -411,6 +414,108 @@ function MarkdownEditor({
           Cancel
         </button>
       </div>
+    </div>
+  );
+}
+
+function SharePanel({
+  objectType,
+  objectId,
+}: {
+  objectType: "space" | "page";
+  objectId: string;
+}) {
+  const [members, setMembers] = useState<Member[]>([]);
+  const [grants, setGrants] = useState<GrantRow[]>([]);
+  const [userId, setUserId] = useState("");
+  const [relation, setRelation] = useState("viewer");
+  const [visible, setVisible] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+
+  const relations =
+    objectType === "space" ? ["viewer", "editor", "owner"] : ["viewer", "editor"];
+
+  async function load() {
+    const m = await api.GET("/v1/members");
+    if (m.data) setMembers(m.data);
+    const g = await api.GET("/v1/grants", {
+      params: { query: { object_type: objectType, object_id: objectId } },
+    });
+    if (g.data) setGrants(g.data);
+    else setVisible(false); // not a manager of this object
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [objectId]);
+
+  if (!visible) return null;
+
+  const emailOf = (uid: string) =>
+    members.find((m) => m.user_id === uid)?.email ?? `${uid.slice(0, 8)}…`;
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    if (!userId) return;
+    const { error } = await api.POST("/v1/grants", {
+      body: { object_type: objectType, object_id: objectId, relation, user_id: userId },
+    });
+    if (error) setErr(msg(error));
+    else load();
+  }
+  async function revoke(uid: string, rel: string) {
+    await api.DELETE("/v1/grants", {
+      params: {
+        query: { object_type: objectType, object_id: objectId, relation: rel, user_id: uid },
+      },
+    });
+    load();
+  }
+
+  const userGrants = grants.filter((g) => g.subject_type === "user");
+
+  return (
+    <div className="card">
+      <h2>Share</h2>
+      <ul>
+        {userGrants.map((g, i) => (
+          <li key={i} style={{ cursor: "default" }}>
+            <span className="muted">
+              {emailOf(g.subject_id)} · {g.relation}
+            </span>{" "}
+            <button className="ghost" onClick={() => revoke(g.subject_id, g.relation)}>
+              revoke
+            </button>
+          </li>
+        ))}
+        {userGrants.length === 0 && <li className="muted">No direct grants.</li>}
+      </ul>
+      <form onSubmit={add} className="row">
+        <div>
+          <label>Person</label>
+          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">Select…</option>
+            {members.map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.email}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label>Access</label>
+          <select value={relation} onChange={(e) => setRelation(e.target.value)}>
+            {relations.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button type="submit">Grant</button>
+      </form>
+      {err && <div className="err">{err}</div>}
     </div>
   );
 }
