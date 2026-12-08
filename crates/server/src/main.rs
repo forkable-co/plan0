@@ -24,6 +24,8 @@ mod templates;
 use std::time::Duration;
 
 use axum::http::{HeaderName, HeaderValue, header};
+use axum::routing::get;
+use axum_prometheus::PrometheusMetricLayer;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::compression::CompressionLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -83,7 +85,20 @@ async fn main() -> anyhow::Result<()> {
     let sessions = routes::session_layer(&pool, cfg.secure_cookies).await?;
     let state = AppState { pool, authz, store, mailer, email_cfg };
 
+    // HTTP metrics (request count + latency histograms), exposed at /metrics
+    // for Prometheus. The reverse proxy only forwards /v1 and /api-docs, so
+    // /metrics is reachable only inside the deployment (scrape it internally).
+    let (prometheus_layer, metric_handle) = PrometheusMetricLayer::pair();
+
     let app = routes::build_router(state, sessions, cfg.max_upload_bytes, cfg.rate_limit)
+        .route(
+            "/metrics",
+            get(move || {
+                let handle = metric_handle.clone();
+                async move { handle.render() }
+            }),
+        )
+        .layer(prometheus_layer)
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
