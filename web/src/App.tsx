@@ -21,6 +21,8 @@ type GrantRow = components["schemas"]["GrantRow"];
 type Card = components["schemas"]["Card"];
 type Comment = components["schemas"]["Comment"];
 type SearchResult = components["schemas"]["SearchResult"];
+type Group = components["schemas"]["Group"];
+type GroupMember = components["schemas"]["GroupMember"];
 
 export function App() {
   const [me, setMe] = useState<Auth | null>(null);
@@ -230,6 +232,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
         {err && <div className="err">{err}</div>}
       </form>
       <MembersPanel />
+      <GroupsPanel />
     </div>
   );
 }
@@ -499,8 +502,10 @@ function SharePanel({
   objectId: string;
 }) {
   const [members, setMembers] = useState<Member[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [grants, setGrants] = useState<GrantRow[]>([]);
-  const [userId, setUserId] = useState("");
+  const [kind, setKind] = useState<"user" | "group">("user");
+  const [subjectId, setSubjectId] = useState("");
   const [relation, setRelation] = useState("viewer");
   const [visible, setVisible] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -511,6 +516,8 @@ function SharePanel({
   async function load() {
     const m = await api.GET("/v1/members");
     if (m.data) setMembers(m.data);
+    const gr = await api.GET("/v1/groups");
+    if (gr.data) setGroups(gr.data);
     const g = await api.GET("/v1/grants", {
       params: { query: { object_type: objectType, object_id: objectId } },
     });
@@ -524,56 +531,88 @@ function SharePanel({
 
   if (!visible) return null;
 
-  const emailOf = (uid: string) =>
-    members.find((m) => m.user_id === uid)?.email ?? `${uid.slice(0, 8)}…`;
+  const labelOf = (g: GrantRow) =>
+    g.subject_type === "group"
+      ? `${groups.find((x) => x.id === g.subject_id)?.name ?? "group"} (team)`
+      : (members.find((m) => m.user_id === g.subject_id)?.email ??
+        `${g.subject_id.slice(0, 8)}…`);
 
   async function add(e: FormEvent) {
     e.preventDefault();
     setErr(null);
-    if (!userId) return;
+    if (!subjectId) return;
     const { error } = await api.POST("/v1/grants", {
-      body: { object_type: objectType, object_id: objectId, relation, user_id: userId },
+      body: {
+        object_type: objectType,
+        object_id: objectId,
+        relation,
+        subject_id: subjectId,
+        subject_type: kind,
+      },
     });
     if (error) setErr(msg(error));
     else load();
   }
-  async function revoke(uid: string, rel: string) {
+  async function revoke(g: GrantRow) {
     await api.DELETE("/v1/grants", {
       params: {
-        query: { object_type: objectType, object_id: objectId, relation: rel, user_id: uid },
+        query: {
+          object_type: objectType,
+          object_id: objectId,
+          relation: g.relation,
+          subject_id: g.subject_id,
+          subject_type: g.subject_type,
+        },
       },
     });
     load();
   }
 
-  const userGrants = grants.filter((g) => g.subject_type === "user");
-
   return (
     <div className="card">
       <h2>Share</h2>
       <ul>
-        {userGrants.map((g, i) => (
+        {grants.map((g, i) => (
           <li key={i} style={{ cursor: "default" }}>
             <span className="muted">
-              {emailOf(g.subject_id)} · {g.relation}
+              {labelOf(g)} · {g.relation}
             </span>{" "}
-            <button className="ghost" onClick={() => revoke(g.subject_id, g.relation)}>
+            <button className="ghost" onClick={() => revoke(g)}>
               revoke
             </button>
           </li>
         ))}
-        {userGrants.length === 0 && <li className="muted">No direct grants.</li>}
+        {grants.length === 0 && <li className="muted">No grants.</li>}
       </ul>
       <form onSubmit={add} className="row">
         <div>
-          <label>Person</label>
-          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
+          <label>Type</label>
+          <select
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value as "user" | "group");
+              setSubjectId("");
+            }}
+          >
+            <option value="user">Person</option>
+            <option value="group">Team</option>
+          </select>
+        </div>
+        <div>
+          <label>{kind === "user" ? "Person" : "Team"}</label>
+          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
             <option value="">Select…</option>
-            {members.map((m) => (
-              <option key={m.user_id} value={m.user_id}>
-                {m.email}
-              </option>
-            ))}
+            {kind === "user"
+              ? members.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.email}
+                  </option>
+                ))
+              : groups.map((gr) => (
+                  <option key={gr.id} value={gr.id}>
+                    {gr.name}
+                  </option>
+                ))}
           </select>
         </div>
         <div>
@@ -783,6 +822,132 @@ function Comments({ pageId }: { pageId: string }) {
         </div>
         <button type="submit">Comment</button>
       </form>
+    </div>
+  );
+}
+
+function GroupsPanel() {
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [name, setName] = useState("");
+  const [selected, setSelected] = useState("");
+  const [groupMembers, setGroupMembers] = useState<GroupMember[]>([]);
+  const [addUser, setAddUser] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  async function load() {
+    const g = await api.GET("/v1/groups");
+    if (g.data) setGroups(g.data);
+    const m = await api.GET("/v1/members");
+    if (m.data) setMembers(m.data);
+  }
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function loadMembers(id: string) {
+    setSelected(id);
+    const { data } = await api.GET("/v1/groups/{group_id}/members", {
+      params: { path: { group_id: id } },
+    });
+    setGroupMembers(data ?? []);
+  }
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const { error } = await api.POST("/v1/groups", { body: { name } });
+    if (error) setErr(msg(error));
+    else {
+      setName("");
+      load();
+    }
+  }
+  async function del(id: string) {
+    await api.DELETE("/v1/groups/{group_id}", { params: { path: { group_id: id } } });
+    if (selected === id) {
+      setSelected("");
+      setGroupMembers([]);
+    }
+    load();
+  }
+  async function addMember(e: FormEvent) {
+    e.preventDefault();
+    if (!selected || !addUser) return;
+    await api.POST("/v1/groups/{group_id}/members", {
+      params: { path: { group_id: selected } },
+      body: { user_id: addUser },
+    });
+    setAddUser("");
+    loadMembers(selected);
+  }
+  async function removeMember(uid: string) {
+    await api.DELETE("/v1/groups/{group_id}/members/{user_id}", {
+      params: { path: { group_id: selected, user_id: uid } },
+    });
+    loadMembers(selected);
+  }
+
+  return (
+    <div className="card">
+      <h2>Teams</h2>
+      <ul>
+        {groups.map((g) => (
+          <li key={g.id} onClick={() => loadMembers(g.id)}>
+            {g.name}
+            <button
+              className="ghost chip-x"
+              onClick={(e) => {
+                e.stopPropagation();
+                del(g.id);
+              }}
+            >
+              delete
+            </button>
+          </li>
+        ))}
+        {groups.length === 0 && <li className="muted">No teams yet.</li>}
+      </ul>
+      <form onSubmit={create} className="row">
+        <div style={{ flex: 2 }}>
+          <input
+            placeholder="New team name…"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <button type="submit">Create team</button>
+      </form>
+      {selected && (
+        <div>
+          <h3>Members of {groups.find((g) => g.id === selected)?.name}</h3>
+          <ul>
+            {groupMembers.map((m) => (
+              <li key={m.user_id} style={{ cursor: "default" }}>
+                {m.email}
+                <button className="ghost chip-x" onClick={() => removeMember(m.user_id)}>
+                  ×
+                </button>
+              </li>
+            ))}
+            {groupMembers.length === 0 && <li className="muted">No members.</li>}
+          </ul>
+          <form onSubmit={addMember} className="row">
+            <div>
+              <label>Add member</label>
+              <select value={addUser} onChange={(e) => setAddUser(e.target.value)}>
+                <option value="">Select…</option>
+                {members.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="submit">Add</button>
+          </form>
+        </div>
+      )}
+      {err && <div className="err">{err}</div>}
     </div>
   );
 }

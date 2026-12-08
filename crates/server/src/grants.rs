@@ -17,12 +17,23 @@ use crate::authz::{ObjType, ObjectRef};
 use crate::error::AppError;
 use utoipa::{IntoParams, ToSchema};
 
+fn default_subject_type() -> String {
+    "user".into()
+}
+
+/// '' for a user subject, 'member' for a group userset.
+fn subject_relation_for(subject_type: &str) -> &'static str {
+    if subject_type == "group" { "member" } else { "" }
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct GrantReq {
     object_type: String,
     object_id: Uuid,
     relation: String,
-    user_id: Uuid,
+    subject_id: Uuid,
+    #[serde(default = "default_subject_type")]
+    subject_type: String,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -31,7 +42,9 @@ pub struct GrantKey {
     object_type: String,
     object_id: Uuid,
     relation: String,
-    user_id: Uuid,
+    subject_id: Uuid,
+    #[serde(default = "default_subject_type")]
+    subject_type: String,
 }
 
 fn parse_object(object_type: &str, object_id: Uuid) -> Result<ObjectRef, AppError> {
@@ -78,19 +91,24 @@ pub async fn grant(
     if !relation_grantable(object.typ, &req.relation) {
         return Err(AppError::BadRequest("relation not grantable on this object type"));
     }
+    if req.subject_type != "user" && req.subject_type != "group" {
+        return Err(AppError::BadRequest("subject_type must be 'user' or 'group'"));
+    }
     require_manage(&state, u, object).await?;
 
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     sqlx::query(
         "insert into relationships \
-         (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
-         values ($1, $2, $3, $4, 'user', $5) on conflict do nothing",
+         (tenant_id, object_type, object_id, relation, subject_type, subject_id, subject_relation) \
+         values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing",
     )
     .bind(u.tenant_id)
     .bind(object.typ.as_str())
     .bind(object.id)
     .bind(&req.relation)
-    .bind(req.user_id)
+    .bind(&req.subject_type)
+    .bind(req.subject_id)
+    .bind(subject_relation_for(&req.subject_type))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -111,13 +129,15 @@ pub async fn revoke(
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     sqlx::query(
         "delete from relationships where tenant_id = $1 and object_type = $2 and object_id = $3 \
-         and relation = $4 and subject_type = 'user' and subject_id = $5 and subject_relation = ''",
+         and relation = $4 and subject_type = $5 and subject_id = $6 and subject_relation = $7",
     )
     .bind(u.tenant_id)
     .bind(object.typ.as_str())
     .bind(object.id)
     .bind(&req.relation)
-    .bind(req.user_id)
+    .bind(&req.subject_type)
+    .bind(req.subject_id)
+    .bind(subject_relation_for(&req.subject_type))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
