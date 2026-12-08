@@ -24,10 +24,15 @@ architecture and upstream-component map.
 - **Authentication**: argon2 password signup/login, session cookie carrying the
   user + active tenant (`/v1/auth/signup|login|logout|me`). Login discovers the
   user's tenant via a self-membership RLS policy (`migrations/0003`).
-- **Authorization live on requests**: `POST /v1/spaces` requires `manage` on the
-  org and writes the `parent`/`owner` tuples; `GET /v1/spaces` returns only
-  spaces the caller may `view`. An ignored HTTP integration test proves the flow
-  end-to-end (401 unauthenticated → 201 as admin → listed).
+- **Authorization live on requests**:
+  - `POST /v1/spaces` (needs org `manage`) writes `parent`/`owner` tuples;
+    `GET /v1/spaces` returns only spaces the caller may `view`.
+  - `POST /v1/spaces/{id}/pages` (needs space `edit`) writes the `page#parent`
+    tuple; `GET …/pages` filters by page `view`.
+  - `GET|POST|DELETE /v1/grants` — grant/revoke a relation to a user on an
+    object (needs `manage`): the mechanism for teams and scoped guests.
+  - An ignored HTTP integration test proves the whole flow end-to-end
+    (401 unauthenticated → signup → space → page → grant → revoke).
 
 ## Dev quickstart
 

@@ -1,0 +1,100 @@
+//! Page endpoints — resources nested under a space, authorization-enforced.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use tower_sessions::Session;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::auth::require_user;
+use crate::authz::{ObjType, ObjectRef};
+use crate::error::AppError;
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Page {
+    id: Uuid,
+    tenant_id: Uuid,
+    space_id: Uuid,
+    title: String,
+    body: String,
+}
+
+#[derive(Deserialize)]
+pub struct CreatePage {
+    title: String,
+    #[serde(default)]
+    body: String,
+}
+
+/// Create a page in a space. Requires `edit` on the space; writes the
+/// `page#parent@space` tuple so page-level permissions inherit from the space.
+pub async fn create_page(
+    State(state): State<AppState>,
+    session: Session,
+    Path(space_id): Path<Uuid>,
+    Json(req): Json<CreatePage>,
+) -> Result<(StatusCode, Json<Page>), AppError> {
+    let u = require_user(&session).await?;
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "edit", space).await? {
+        return Err(AppError::Forbidden);
+    }
+
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let page = sqlx::query_as::<_, Page>(
+        "insert into pages (tenant_id, space_id, title, body) values ($1, $2, $3, $4) \
+         returning id, tenant_id, space_id, title, body",
+    )
+    .bind(u.tenant_id)
+    .bind(space_id)
+    .bind(&req.title)
+    .bind(&req.body)
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query(
+        "insert into relationships \
+         (tenant_id, object_type, object_id, relation, subject_type, subject_id) \
+         values ($1, 'page', $2, 'parent', 'space', $3)",
+    )
+    .bind(u.tenant_id)
+    .bind(page.id)
+    .bind(space_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// List pages in a space the caller may `view`.
+pub async fn list_pages(
+    State(state): State<AppState>,
+    session: Session,
+    Path(space_id): Path<Uuid>,
+) -> Result<Json<Vec<Page>>, AppError> {
+    let u = require_user(&session).await?;
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "view", space).await? {
+        return Err(AppError::Forbidden);
+    }
+
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    let all = sqlx::query_as::<_, Page>(
+        "select id, tenant_id, space_id, title, body from pages where space_id = $1 order by title",
+    )
+    .bind(space_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let mut visible = Vec::with_capacity(all.len());
+    for p in all {
+        let obj = ObjectRef::new(ObjType::Page, p.id);
+        if state.authz.check(u.tenant_id, u.user_id, "view", obj).await? {
+            visible.push(p);
+        }
+    }
+    Ok(Json(visible))
+}
