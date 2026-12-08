@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod error;
 mod grants;
+mod openapi;
 mod pages;
 mod routes;
 mod spaces;
@@ -26,6 +27,13 @@ pub struct AppState {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Emit the OpenAPI spec and exit (no DB needed) — used for client codegen.
+    if std::env::args().any(|a| a == "--dump-openapi") {
+        use utoipa::OpenApi;
+        println!("{}", serde_json::to_string_pretty(&openapi::ApiDoc::openapi())?);
+        return Ok(());
+    }
+
     let _ = dotenvy::dotenv();
     fmt()
         .with_env_filter(

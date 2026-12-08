@@ -11,8 +11,9 @@ use crate::AppState;
 use crate::auth::require_user;
 use crate::authz::{ObjType, ObjectRef};
 use crate::error::AppError;
+use utoipa::ToSchema;
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
 pub struct Page {
     id: Uuid,
     tenant_id: Uuid,
@@ -21,7 +22,7 @@ pub struct Page {
     body: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub struct CreatePage {
     title: String,
     #[serde(default)]
@@ -30,6 +31,11 @@ pub struct CreatePage {
 
 /// Create a page in a space. Requires `edit` on the space; writes the
 /// `page#parent@space` tuple so page-level permissions inherit from the space.
+#[utoipa::path(
+    post, path = "/v1/spaces/{space_id}/pages", request_body = CreatePage, tag = "pages",
+    params(("space_id" = Uuid, Path, description = "Parent space id")),
+    responses((status = 201, body = Page), (status = 401), (status = 403))
+)]
 pub async fn create_page(
     State(state): State<AppState>,
     session: Session,
@@ -69,6 +75,11 @@ pub async fn create_page(
 }
 
 /// List pages in a space the caller may `view`.
+#[utoipa::path(
+    get, path = "/v1/spaces/{space_id}/pages", tag = "pages",
+    params(("space_id" = Uuid, Path, description = "Parent space id")),
+    responses((status = 200, body = [Page]), (status = 401), (status = 403))
+)]
 pub async fn list_pages(
     State(state): State<AppState>,
     session: Session,

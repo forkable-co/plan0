@@ -33,6 +33,8 @@ architecture and upstream-component map.
     object (needs `manage`): the mechanism for teams and scoped guests.
   - An ignored HTTP integration test proves the whole flow end-to-end
     (401 unauthenticated → signup → space → page → grant → revoke).
+- **OpenAPI spec** (utoipa) served at `/api-docs/openapi.json`;
+  `plan0-server --dump-openapi` emits it with no DB, for frontend client codegen.
 
 ## Dev quickstart
 

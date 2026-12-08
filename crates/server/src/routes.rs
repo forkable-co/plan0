@@ -6,7 +6,9 @@ use tower_sessions::{MemoryStore, SessionManagerLayer};
 
 use crate::AppState;
 use crate::error::AppError;
+use crate::openapi::ApiDoc;
 use crate::{auth, grants, pages, spaces};
+use utoipa::OpenApi;
 
 /// Build the full application router, including the session layer.
 ///
@@ -16,6 +18,7 @@ pub fn build_router(state: AppState) -> Router {
     let sessions = SessionManagerLayer::new(MemoryStore::default()).with_secure(false);
     Router::new()
         .route("/health", get(health))
+        .route("/api-docs/openapi.json", get(openapi_json))
         .route("/v1/auth/signup", post(auth::signup))
         .route("/v1/auth/login", post(auth::login))
         .route("/v1/auth/logout", post(auth::logout))
@@ -36,6 +39,11 @@ pub fn build_router(state: AppState) -> Router {
 async fn health(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
     sqlx::query("select 1").execute(&state.pool).await?;
     Ok(Json(json!({ "status": "ok" })))
+}
+
+/// The OpenAPI spec, for client generation and docs.
+async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
+    Json(ApiDoc::openapi())
 }
 
 #[cfg(test)]

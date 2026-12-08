@@ -8,8 +8,9 @@ use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use rand_core::OsRng;
 use axum::Json;
 use axum::extract::State;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use utoipa::ToSchema;
 use sqlx::Row;
 use tower_sessions::Session;
 use uuid::Uuid;
@@ -67,7 +68,14 @@ async fn set_session(session: &Session, user_id: Uuid, tenant_id: Uuid) -> Resul
     Ok(())
 }
 
-#[derive(Deserialize)]
+/// Identity returned by signup/login/me.
+#[derive(Serialize, ToSchema)]
+pub struct AuthResponse {
+    pub user_id: Uuid,
+    pub tenant_id: Uuid,
+}
+
+#[derive(Deserialize, ToSchema)]
 pub struct SignupReq {
     pub email: String,
     pub display_name: String,
@@ -76,11 +84,15 @@ pub struct SignupReq {
 }
 
 /// Create the first user of a new org, make them its admin, and log them in.
+#[utoipa::path(
+    post, path = "/v1/auth/signup", request_body = SignupReq, tag = "auth",
+    responses((status = 200, body = AuthResponse), (status = 400), (status = 409))
+)]
 pub async fn signup(
     State(state): State<AppState>,
     session: Session,
     Json(req): Json<SignupReq>,
-) -> Result<Json<Value>, AppError> {
+) -> Result<Json<AuthResponse>, AppError> {
     if req.password.len() < 8 {
         return Err(AppError::BadRequest("password too short (min 8)"));
     }
@@ -130,20 +142,24 @@ pub async fn signup(
     tx.commit().await?;
 
     set_session(&session, user_id, tenant_id).await?;
-    Ok(Json(json!({ "user_id": user_id, "tenant_id": tenant_id })))
+    Ok(Json(AuthResponse { user_id, tenant_id }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub struct LoginReq {
     pub email: String,
     pub password: String,
 }
 
+#[utoipa::path(
+    post, path = "/v1/auth/login", request_body = LoginReq, tag = "auth",
+    responses((status = 200, body = AuthResponse), (status = 401), (status = 403))
+)]
 pub async fn login(
     State(state): State<AppState>,
     session: Session,
     Json(req): Json<LoginReq>,
-) -> Result<Json<Value>, AppError> {
+) -> Result<Json<AuthResponse>, AppError> {
     let row = sqlx::query("select id, password_hash from users where email = $1")
         .bind(&req.email)
         .fetch_optional(&state.pool)
@@ -180,12 +196,16 @@ pub async fn login(
     };
 
     set_session(&session, user_id, tenant_id).await?;
-    Ok(Json(json!({ "user_id": user_id, "tenant_id": tenant_id })))
+    Ok(Json(AuthResponse { user_id, tenant_id }))
 }
 
-pub async fn me(session: Session) -> Result<Json<Value>, AppError> {
+#[utoipa::path(
+    get, path = "/v1/auth/me", tag = "auth",
+    responses((status = 200, body = AuthResponse), (status = 401))
+)]
+pub async fn me(session: Session) -> Result<Json<AuthResponse>, AppError> {
     let u = require_user(&session).await?;
-    Ok(Json(json!({ "user_id": u.user_id, "tenant_id": u.tenant_id })))
+    Ok(Json(AuthResponse { user_id: u.user_id, tenant_id: u.tenant_id }))
 }
 
 pub async fn logout(session: Session) -> Result<Json<Value>, AppError> {

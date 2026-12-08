@@ -1,0 +1,48 @@
+//! The OpenAPI document, assembled from the `#[utoipa::path]` annotations on the
+//! handlers. Served at `/api-docs/openapi.json`; the frontend generates its
+//! typed client from it.
+
+use utoipa::OpenApi;
+
+#[derive(OpenApi)]
+#[openapi(
+    info(title = "plan0 API", version = "0.0.0"),
+    paths(
+        crate::auth::signup,
+        crate::auth::login,
+        crate::auth::me,
+        crate::spaces::create_space,
+        crate::spaces::list_spaces,
+        crate::pages::create_page,
+        crate::pages::list_pages,
+    ),
+    components(schemas(
+        crate::auth::AuthResponse,
+        crate::auth::SignupReq,
+        crate::auth::LoginReq,
+        crate::spaces::Space,
+        crate::spaces::CreateSpace,
+        crate::pages::Page,
+        crate::pages::CreatePage,
+    )),
+    tags(
+        (name = "auth", description = "Authentication"),
+        (name = "spaces", description = "Spaces"),
+        (name = "pages", description = "Pages")
+    )
+)]
+pub struct ApiDoc;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_has_core_paths() {
+        let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let paths = doc["paths"].as_object().expect("paths object");
+        for p in ["/v1/auth/login", "/v1/spaces", "/v1/spaces/{space_id}/pages"] {
+            assert!(paths.contains_key(p), "spec should document {p}");
+        }
+    }
+}
