@@ -28,7 +28,11 @@ pub fn build_router(state: AppState, secure_cookies: bool) -> Router {
             "/v1/spaces/{space_id}/pages",
             get(pages::list_pages).post(pages::create_page),
         )
-        .route("/v1/pages/{page_id}", put(pages::update_page))
+        .route(
+            "/v1/pages/{page_id}",
+            put(pages::update_page).delete(pages::delete_page),
+        )
+        .route("/v1/spaces/{space_id}", delete(spaces::delete_space))
         .route("/v1/members", get(members::list_members).post(members::add_member))
         .route("/v1/members/{user_id}", delete(members::remove_member))
         .route(
@@ -238,6 +242,21 @@ mod tests {
             .delete(&format!("/v1/cards/{card_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
+
+        // Delete the page, then the whole space.
+        server
+            .delete(&format!("/v1/pages/{page_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+        server
+            .delete(&format!("/v1/spaces/{space_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+        let spaces: Value = server.get("/v1/spaces").await.json();
+        assert!(
+            spaces.as_array().unwrap().iter().all(|s| s["id"] != json!(space_id)),
+            "deleted space should be gone"
+        );
         Ok(())
     }
 }

@@ -112,3 +112,39 @@ pub async fn list_spaces(
     }
     Ok(Json(visible))
 }
+
+/// Delete a space and everything in it (pages, cards, grants). Requires `manage`.
+#[utoipa::path(delete, path = "/v1/spaces/{space_id}", tag = "spaces",
+    params(("space_id" = Uuid, Path, description = "Space id")),
+    responses((status = 204), (status = 401), (status = 403)))]
+pub async fn delete_space(
+    State(state): State<AppState>,
+    session: Session,
+    axum::extract::Path(space_id): axum::extract::Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let u = require_user(&session).await?;
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(u.tenant_id, u.user_id, "manage", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    // Grants on the space's pages, then on the space itself.
+    sqlx::query(
+        "delete from relationships where object_type = 'page' \
+         and object_id in (select id from pages where space_id = $1)",
+    )
+    .bind(space_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("delete from relationships where object_type = 'space' and object_id = $1")
+        .bind(space_id)
+        .execute(&mut *tx)
+        .await?;
+    // Removing the space cascades its pages and cards (FK on delete cascade).
+    sqlx::query("delete from spaces where id = $1")
+        .bind(space_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}

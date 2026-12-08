@@ -477,6 +477,36 @@
             "description": ""
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Delete a page (and its access grants). Requires `edit` on the page.",
+        "operationId": "delete_page",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "description": "Page id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
       }
     },
     "/v1/spaces": {
@@ -531,6 +561,38 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/spaces/{space_id}": {
+      "delete": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Delete a space and everything in it (pages, cards, grants). Requires `manage`.",
+        "operationId": "delete_space",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "description": "Space id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "401": {
             "description": ""
