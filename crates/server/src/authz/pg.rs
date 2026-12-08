@@ -5,6 +5,8 @@
 //! push the walk into SQL (recursive CTE) and/or cache. Correctness lives in the
 //! engine and its tests; this adapter only maps rows → tuples.
 
+use std::collections::HashSet;
+
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
@@ -48,6 +50,13 @@ impl PgAuthz {
         )
         .fetch_all(&mut *tx)
         .await?;
+
+        // Pages marked private: their view/edit no longer inherit from the space.
+        let private_rows = sqlx::query("select id from pages where is_private = true")
+            .fetch_all(&mut *tx)
+            .await?;
+        let private: HashSet<Uuid> = private_rows.iter().map(|r| r.get("id")).collect();
+
         tx.commit().await?;
 
         let mut tuples = Vec::with_capacity(rows.len());
@@ -77,7 +86,7 @@ impl PgAuthz {
 
             tuples.push(Tuple { tenant, object, relation, subject });
         }
-        Ok(MemStore::with(tuples))
+        Ok(MemStore::with_private(tuples, private))
     }
 }
 

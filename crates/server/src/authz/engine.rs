@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::authz::model::rule;
-use crate::authz::ObjectRef;
+use crate::authz::{ObjType, ObjectRef};
 
 /// Who (or what) a relation points at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,12 +61,20 @@ pub trait TupleStore {
     fn usersets(&self, tenant: Uuid, object: ObjectRef, relation: &str) -> Vec<ObjectRef>;
     /// Object subjects reached from `object` via `relation` (e.g. `parent`).
     fn objects(&self, tenant: Uuid, object: ObjectRef, relation: &str) -> Vec<ObjectRef>;
+    /// Is `object` marked private? A private page stops inheriting `view`/`edit`
+    /// from its parent space; only direct grants and space *managers* reach it.
+    /// Defaults to public for stores that don't track it.
+    fn is_private(&self, _tenant: Uuid, _object: ObjectRef) -> bool {
+        false
+    }
 }
 
 /// Simple in-memory store, used in tests and as the reference implementation.
 #[derive(Default)]
 pub struct MemStore {
     tuples: Vec<Tuple>,
+    /// Ids of objects (pages) marked private.
+    private: HashSet<Uuid>,
 }
 
 impl MemStore {
@@ -74,8 +82,13 @@ impl MemStore {
     pub fn new() -> Self {
         Self::default()
     }
+    #[allow(dead_code)] // used by unit tests; the Pg store uses `with_private`
     pub fn with(tuples: Vec<Tuple>) -> Self {
-        Self { tuples }
+        Self { tuples, private: HashSet::new() }
+    }
+    /// Like [`with`], but also records which object ids are private.
+    pub fn with_private(tuples: Vec<Tuple>, private: HashSet<Uuid>) -> Self {
+        Self { tuples, private }
     }
     #[allow(dead_code)] // incremental seeding; used once the Pg store lands
     pub fn add(&mut self, t: Tuple) {
@@ -120,6 +133,9 @@ impl TupleStore for MemStore {
             })
             .collect()
     }
+    fn is_private(&self, _tenant: Uuid, object: ObjectRef) -> bool {
+        self.private.contains(&object.id)
+    }
 }
 
 /// The authorization engine over any [`TupleStore`].
@@ -158,7 +174,23 @@ impl<S: TupleStore> Engine<S> {
                 return true;
             }
         }
-        for (tupleset, target_perm) in r.via {
+
+        // Private-page override: a private page does not inherit `view`/`edit`
+        // from its parent space's `view`/`edit`. Instead those permissions
+        // inherit only from the parent's `manage`, so space owners / org admins
+        // retain governance access but general space members do not. `manage`
+        // itself is unaffected. Public pages use the static rule unchanged.
+        let private_override: &[(&str, &str)] = &[("parent", "manage")];
+        let via = if object.typ == ObjType::Page
+            && matches!(perm, "view" | "edit")
+            && self.store.is_private(tenant, object)
+        {
+            private_override
+        } else {
+            r.via
+        };
+
+        for (tupleset, target_perm) in via {
             for parent in self.store.objects(tenant, object, tupleset) {
                 if self.check_perm(tenant, user, target_perm, parent, visited) {
                     return true;
@@ -309,6 +341,66 @@ mod tests {
         let other_tenant = id(200);
         assert!(e.check(t, alice, "view", space));
         assert!(!e.check(other_tenant, alice, "view", space));
+    }
+
+    #[test]
+    fn private_page_hides_from_space_members_but_not_managers() {
+        // org O ⊃ space S ⊃ private page P.
+        //   alice = org admin   (→ space.manage)
+        //   olga  = space owner  (→ space.manage)
+        //   carol = space viewer (inherited view only)
+        //   bob   = org member   (inherited view only)
+        //   dave  = direct page editor on P
+        let t = id(100);
+        let org = ObjectRef::new(Org, id(1));
+        let space = ObjectRef::new(Space, id(2));
+        let page = ObjectRef::new(Page, id(3));
+        let (alice, olga, carol, bob, dave) = (id(10), id(11), id(12), id(13), id(14));
+
+        let tuples = vec![
+            Tuple::parent(t, space, org),
+            Tuple::parent(t, page, space),
+            Tuple::user(t, org, "admin", alice),
+            Tuple::user(t, org, "member", bob),
+            Tuple::user(t, space, "owner", olga),
+            Tuple::user(t, space, "viewer", carol),
+            Tuple::user(t, page, "editor", dave),
+        ];
+        let private: HashSet<Uuid> = [page.id].into_iter().collect();
+        let e = Engine::new(MemStore::with_private(tuples, private));
+
+        // Managers (org admin, space owner) still reach the private page.
+        assert!(e.check(t, alice, "view", page), "org admin keeps governance view");
+        assert!(e.check(t, alice, "edit", page), "org admin keeps governance edit");
+        assert!(e.check(t, olga, "view", page), "space owner keeps view");
+        assert!(e.check(t, olga, "edit", page), "space owner keeps edit");
+
+        // General space members lose inherited access to a private page.
+        assert!(e.check(t, carol, "view", space), "carol can still view the space");
+        assert!(!e.check(t, carol, "view", page), "but not the private page");
+        assert!(!e.check(t, bob, "view", page), "org member can't view private page");
+
+        // Direct grants on the page still work.
+        assert!(e.check(t, dave, "view", page), "direct editor views");
+        assert!(e.check(t, dave, "edit", page), "direct editor edits");
+    }
+
+    #[test]
+    fn public_page_still_inherits_view() {
+        // Same shape, but the page is NOT private: carol/bob regain inherited view.
+        let t = id(100);
+        let org = ObjectRef::new(Org, id(1));
+        let space = ObjectRef::new(Space, id(2));
+        let page = ObjectRef::new(Page, id(3));
+        let (carol, bob) = (id(12), id(13));
+        let e = Engine::new(MemStore::with(vec![
+            Tuple::parent(t, space, org),
+            Tuple::parent(t, page, space),
+            Tuple::user(t, org, "member", bob),
+            Tuple::user(t, space, "viewer", carol),
+        ]));
+        assert!(e.check(t, carol, "view", page));
+        assert!(e.check(t, bob, "view", page));
     }
 
     #[test]

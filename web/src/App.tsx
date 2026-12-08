@@ -367,6 +367,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
       <ul>
         {pages.map((p) => (
           <li key={p.id} onClick={() => setSelected(p)}>
+            {p.is_private && <span title="Private page">🔒 </span>}
             {p.title}
           </li>
         ))}
@@ -419,6 +420,16 @@ function PageDetail({
     onBack();
   }
 
+  async function togglePrivacy() {
+    setErr(null);
+    const { data, error } = await api.PUT("/v1/pages/{page_id}/privacy", {
+      params: { path: { page_id: page.id } },
+      body: { is_private: !page.is_private },
+    });
+    if (error) setErr(msg(error));
+    else if (data) onUpdated(data);
+  }
+
   return (
     <div>
       <p>
@@ -426,7 +437,16 @@ function PageDetail({
           ← Pages
         </button>
       </p>
-      <h1>{page.title}</h1>
+      <h1>
+        {page.is_private && <span title="Private page">🔒 </span>}
+        {page.title}
+      </h1>
+      {page.is_private && (
+        <p className="muted">
+          Private — only people granted access and space managers can see this
+          page.
+        </p>
+      )}
       {editing ? (
         <MarkdownEditor
           initial={page.body}
@@ -441,6 +461,9 @@ function PageDetail({
             </ReactMarkdown>
           </div>
           <button onClick={() => setEditing(true)}>Edit</button>{" "}
+          <button className="ghost" onClick={togglePrivacy}>
+            {page.is_private ? "Make public" : "Make private"}
+          </button>{" "}
           <button className="ghost" onClick={del}>
             Delete
           </button>
