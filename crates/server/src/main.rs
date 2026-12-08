@@ -18,6 +18,7 @@ mod search;
 mod settings;
 mod spaces;
 mod storage;
+mod templates;
 
 use std::time::Duration;
 

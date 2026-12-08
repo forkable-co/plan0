@@ -51,10 +51,15 @@ impl PgAuthz {
         .fetch_all(&mut *tx)
         .await?;
 
-        // Pages marked private: their view/edit no longer inherit from the space.
-        let private_rows = sqlx::query("select id from pages where is_private = true")
-            .fetch_all(&mut *tx)
-            .await?;
+        // Pages and spaces marked private: their view/edit no longer inherit
+        // from the parent's view/edit (only from its manage). Ids are globally
+        // unique, so one set keyed by id serves both types.
+        let private_rows = sqlx::query(
+            "select id from pages where is_private = true \
+             union all select id from spaces where is_private = true",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
         let private: HashSet<Uuid> = private_rows.iter().map(|r| r.get("id")).collect();
 
         tx.commit().await?;

@@ -38,7 +38,7 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 - [ ] later Databases/tables + views; relations; templates; version history; whiteboard (Excalidraw); calendar
 
 ## 4. The six NGO areas
-- [ ] **v1** Space templates + permission presets (Strategy, Marketing, Product, People/HR, Compliance, Company HQ)
+- [x] **v1** Space templates + privacy presets (Strategy, Marketing, People/HR, Compliance, Finance, Programs) + restricted spaces (org-level private, now enforced)
 
 ## 5. Platform, delivery & security
 - [x] **v1** CI (GitHub Actions)

@@ -175,13 +175,15 @@ impl<S: TupleStore> Engine<S> {
             }
         }
 
-        // Private-page override: a private page does not inherit `view`/`edit`
-        // from its parent space's `view`/`edit`. Instead those permissions
-        // inherit only from the parent's `manage`, so space owners / org admins
-        // retain governance access but general space members do not. `manage`
-        // itself is unaffected. Public pages use the static rule unchanged.
+        // Private override: a private page or space does not inherit
+        // `view`/`edit` from its parent's `view`/`edit`. Instead those
+        // permissions inherit only from the parent's `manage`, so the parent's
+        // managers (space owner / org admin) retain governance access while
+        // general members do not. `manage` itself is unaffected, and direct
+        // grants on the object still apply (scoped guests). Public objects use
+        // the static rule unchanged.
         let private_override: &[(&str, &str)] = &[("parent", "manage")];
-        let via = if object.typ == ObjType::Page
+        let via = if matches!(object.typ, ObjType::Page | ObjType::Space)
             && matches!(perm, "view" | "edit")
             && self.store.is_private(tenant, object)
         {
@@ -383,6 +385,42 @@ mod tests {
         // Direct grants on the page still work.
         assert!(e.check(t, dave, "view", page), "direct editor views");
         assert!(e.check(t, dave, "edit", page), "direct editor edits");
+    }
+
+    #[test]
+    fn private_space_hides_from_org_members_but_not_admins() {
+        // org O ⊃ private space S ⊃ page P.
+        //   alice = org admin   (→ org.manage)
+        //   bob   = org member   (inherited view only)
+        //   carol = direct space viewer (scoped guest)
+        let t = id(100);
+        let org = ObjectRef::new(Org, id(1));
+        let space = ObjectRef::new(Space, id(2));
+        let page = ObjectRef::new(Page, id(3));
+        let (alice, bob, carol) = (id(10), id(11), id(12));
+
+        let tuples = vec![
+            Tuple::parent(t, space, org),
+            Tuple::parent(t, page, space),
+            Tuple::user(t, org, "admin", alice),
+            Tuple::user(t, org, "member", bob),
+            Tuple::user(t, space, "viewer", carol),
+        ];
+        let private: HashSet<Uuid> = [space.id].into_iter().collect();
+        let e = Engine::new(MemStore::with_private(tuples, private));
+
+        // Org admin still reaches the private space and its pages.
+        assert!(e.check(t, alice, "view", space), "admin keeps view of private space");
+        assert!(e.check(t, alice, "view", page), "and of pages inside it");
+
+        // A plain org member no longer inherits view of a private space.
+        assert!(e.check(t, bob, "view", org), "bob can still view the org");
+        assert!(!e.check(t, bob, "view", space), "but not the private space");
+        assert!(!e.check(t, bob, "view", page), "nor pages within it");
+
+        // A direct space grant still works (scoped guest).
+        assert!(e.check(t, carol, "view", space), "direct viewer reaches private space");
+        assert!(e.check(t, carol, "view", page), "and inherits to its pages");
     }
 
     #[test]

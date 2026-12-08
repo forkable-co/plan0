@@ -1383,6 +1383,87 @@
         }
       }
     },
+    "/v1/space-templates": {
+      "get": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "List the available space templates. Any authenticated user may read these.",
+        "operationId": "list_templates",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/space-templates/{key}": {
+      "post": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Create a space from a template: seeds its starter pages and privacy preset in\none transaction. Requires org `manage` (same as creating a space).",
+        "operationId": "create_from_template",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Template key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFromTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Space"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/spaces": {
       "get": {
         "tags": [
@@ -1655,6 +1736,58 @@
           }
         }
       }
+    },
+    "/v1/spaces/{space_id}/privacy": {
+      "put": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Mark a space restricted (private) or open. Requires `manage` on the space.\nA restricted space no longer inherits view from the org, so general members\ncan't see it; org admins and directly-granted people still can.",
+        "operationId": "set_space_privacy",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "description": "Space id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpacePrivacy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Space"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1858,6 +1991,25 @@
         "properties": {
           "body": {
             "type": "string"
+          }
+        }
+      },
+      "CreateFromTemplate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional name; defaults to the template's name."
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional slug; defaults to a slugified name."
           }
         }
       },
@@ -2256,6 +2408,48 @@
           "tenant_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "SpacePrivacy": {
+        "type": "object",
+        "required": [
+          "is_private"
+        ],
+        "properties": {
+          "is_private": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TemplateInfo": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "is_private",
+          "pages"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "is_private": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles of the starter pages this template seeds."
           }
         }
       },
