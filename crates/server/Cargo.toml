@@ -11,6 +11,7 @@ anyhow = "1.0.105"
 argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8.9"
 dotenvy = "0.15.7"
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "pool", "hostname"] }
 object_store = { version = "0.14.2", features = ["aws"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 serde = { version = "1.0.229", features = ["derive"] }

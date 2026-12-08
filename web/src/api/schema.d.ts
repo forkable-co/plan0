@@ -314,6 +314,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the tenant's email settings. Requires org `manage`. */
+        get: operations["get_email_settings"];
+        /** Update the tenant's email settings. Requires org `manage`. */
+        put: operations["update_email_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test email to the caller's own address, exercising the full pipeline
+         *     (instance transport + tenant overrides). Requires org `manage`.
+         */
+        post: operations["send_test_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces": {
         parameters: {
             query?: never;
@@ -465,6 +503,16 @@ export interface components {
             name: string;
             slug: string;
         };
+        EmailSettings: {
+            /** @description The instance product name. */
+            app_name: string;
+            /** @description The instance's sender address (read-only; set by the admin via env). */
+            effective_from: string;
+            /** @description Tenant override for the sender display name (null = instance default). */
+            from_name?: string | null;
+            /** @description Tenant override for the reply-to address (null = none). */
+            reply_to?: string | null;
+        };
         GrantReq: {
             /** Format: uuid */
             object_id: string;
@@ -545,11 +593,20 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
         };
+        TestResult: {
+            sent_to: string;
+        };
         UpdateCard: {
             /** Format: double */
             position: number;
             status: string;
             title: string;
+        };
+        UpdateEmailSettings: {
+            /** @description New display name, or null to clear (use the instance default). */
+            from_name?: string | null;
+            /** @description New reply-to address, or null to clear. Validated as an email address. */
+            reply_to?: string | null;
         };
         UpdatePage: {
             body: string;
@@ -1575,6 +1632,109 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_email_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_email_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmailSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_test_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

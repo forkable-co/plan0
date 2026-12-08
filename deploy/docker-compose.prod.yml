@@ -40,6 +40,14 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
+      # Email. Default logs only (sends nothing); set EMAIL_BACKEND=smtp + SMTP_URL
+      # to send. EMAIL_FROM/APP_NAME are the instance defaults — change them for
+      # your own deployment (tenants can further customise name/reply-to in-app).
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-log}
+      SMTP_URL: ${SMTP_URL:-}
+      APP_NAME: ${APP_NAME:-plan0}
+      EMAIL_FROM: ${EMAIL_FROM:-plan0 <noreply@forkable.co>}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
     volumes:
       - plan0-attachments:/data/attachments
     depends_on:

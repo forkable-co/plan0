@@ -46,7 +46,7 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 - [ ] **v1** Rate limiting
 - [x] **v1** Self-host packaging: server + web Dockerfiles, nginx, prod compose
 - [~] **v1** Observability: tracing + request tracing in place; metrics/error-reporting TODO
-- [ ] **v1** Email (lettre) + background jobs (apalis/sqlxmq)
+- [~] **v1** Email (lettre): transport + per-tenant sender branding + test send done; background-job queue TODO
 - [ ] **v1** Data export (no lock-in)
 - [ ] later Managed multi-tenant hosting tier; code-split web bundle; PWA/offline; mobile
 

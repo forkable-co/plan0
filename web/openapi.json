@@ -1111,6 +1111,98 @@
         }
       }
     },
+    "/v1/settings/email": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Read the tenant's email settings. Requires org `manage`.",
+        "operationId": "get_email_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update the tenant's email settings. Requires org `manage`.",
+        "operationId": "update_email_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/settings/email/test": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Send a test email to the caller's own address, exercising the full pipeline\n(instance transport + tenant overrides). Requires org `manage`.",
+        "operationId": "send_test_email",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/spaces": {
       "get": {
         "tags": [
@@ -1610,6 +1702,37 @@
           }
         }
       },
+      "EmailSettings": {
+        "type": "object",
+        "required": [
+          "effective_from",
+          "app_name"
+        ],
+        "properties": {
+          "app_name": {
+            "type": "string",
+            "description": "The instance product name."
+          },
+          "effective_from": {
+            "type": "string",
+            "description": "The instance's sender address (read-only; set by the admin via env)."
+          },
+          "from_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tenant override for the sender display name (null = instance default)."
+          },
+          "reply_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tenant override for the reply-to address (null = none)."
+          }
+        }
+      },
       "GrantReq": {
         "type": "object",
         "required": [
@@ -1861,6 +1984,17 @@
           }
         }
       },
+      "TestResult": {
+        "type": "object",
+        "required": [
+          "sent_to"
+        ],
+        "properties": {
+          "sent_to": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateCard": {
         "type": "object",
         "required": [
@@ -1878,6 +2012,25 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "UpdateEmailSettings": {
+        "type": "object",
+        "properties": {
+          "from_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New display name, or null to clear (use the instance default)."
+          },
+          "reply_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New reply-to address, or null to clear. Validated as an email address."
           }
         }
       },
@@ -1938,6 +2091,10 @@
     {
       "name": "groups",
       "description": "Groups / teams"
+    },
+    {
+      "name": "settings",
+      "description": "Tenant settings"
     }
   ]
 }

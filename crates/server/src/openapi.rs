@@ -36,6 +36,9 @@ use utoipa::OpenApi;
         crate::attachments::list_attachments,
         crate::attachments::download_attachment,
         crate::attachments::delete_attachment,
+        crate::settings::get_email_settings,
+        crate::settings::update_email_settings,
+        crate::settings::send_test_email,
         crate::search::search,
         crate::groups::list_groups,
         crate::groups::create_group,
@@ -64,6 +67,9 @@ use utoipa::OpenApi;
         crate::comments::Comment,
         crate::comments::CreateComment,
         crate::attachments::Attachment,
+        crate::settings::EmailSettings,
+        crate::settings::UpdateEmailSettings,
+        crate::settings::TestResult,
         crate::search::SearchResult,
         crate::groups::Group,
         crate::groups::CreateGroup,
@@ -80,7 +86,8 @@ use utoipa::OpenApi;
         (name = "comments", description = "Page comments"),
         (name = "attachments", description = "Page file attachments"),
         (name = "search", description = "Search"),
-        (name = "groups", description = "Groups / teams")
+        (name = "groups", description = "Groups / teams"),
+        (name = "settings", description = "Tenant settings")
     )
 )]
 pub struct ApiDoc;
