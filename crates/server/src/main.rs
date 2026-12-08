@@ -3,22 +3,22 @@ mod config;
 mod error;
 mod routes;
 
-use std::sync::Arc;
-
 use sqlx::postgres::PgPoolOptions;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{EnvFilter, fmt};
 
-use crate::authz::{Authorizer, Engine, MemStore};
+use crate::authz::PgAuthz;
 use crate::config::Config;
 
 /// Shared application state handed to every request handler.
 #[derive(Clone)]
 pub struct AppState {
     pub pool: sqlx::PgPool,
-    /// The authorization engine — the product's core differentiator. See
-    /// `authz.rs` and `docs/tech-architecture.md` (Decision 1).
-    pub authz: Arc<dyn Authorizer>,
+    /// Postgres-backed ReBAC authorizer — the product's core differentiator.
+    /// See `authz/` and `docs/tech-architecture.md` (Decision 1). Wired here;
+    /// route-level enforcement arrives with authentication.
+    #[allow(dead_code)]
+    pub authz: PgAuthz,
 }
 
 #[tokio::main]
@@ -41,13 +41,8 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("./migrations").run(&pool).await?;
     tracing::info!("migrations applied");
 
-    let state = AppState {
-        pool,
-        // The ReBAC engine behind the Authorizer seam. Relationship tuples will
-        // be served by the Postgres-backed store (migration 0002_authz.sql); an
-        // empty in-memory store is fail-closed in the meantime.
-        authz: Arc::new(Engine::new(MemStore::new())),
-    };
+    let authz = PgAuthz::new(pool.clone());
+    let state = AppState { pool, authz };
 
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 

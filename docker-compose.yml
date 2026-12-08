@@ -11,6 +11,8 @@ services:
       # postgres:18+ expects the mount at /var/lib/postgresql (data lives in a
       # version-specific subdir), not /var/lib/postgresql/data.
       - plan0-pg:/var/lib/postgresql
+      # Creates the non-superuser `plan0_app` role on first init (see the file).
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U plan0"]
       interval: 2s

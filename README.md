@@ -16,10 +16,11 @@ architecture and upstream-component map.
   request as a transaction-local; fail-closed).
 - **Embedded Zanzibar-style ReBAC authorizer** (the core wedge) in
   `crates/server/src/authz/`: direct relations + `parent` inheritance + group
-  usersets, behind the `Authorizer` seam. Unit-tested (inheritance, nested
-  groups, guest-scoping, tenant isolation, fail-closed). Persistence schema in
-  `migrations/0002_authz.sql`; the Postgres-backed tuple store is the next step
-  (the engine currently runs over an in-memory store).
+  usersets. Pure engine unit-tested (inheritance, nested groups, guest-scoping,
+  tenant isolation, fail-closed). **Postgres-backed `PgAuthz`** loads a tenant's
+  tuples under RLS and evaluates them with the same engine
+  (`migrations/0002_authz.sql`); an ignored integration test exercises it
+  end-to-end against Postgres as the non-superuser role.
 - Health check and a demo tenant-scoped `/v1/spaces` endpoint.
 
 ## Dev quickstart
@@ -34,15 +35,16 @@ cargo run -p plan0-server   # migrations run on startup; serves on :8080
 curl localhost:8080/health
 ```
 
-## Security note — the app must not connect as a superuser
+## Security note — the app connects as a non-superuser role
 
 Postgres **superusers and `BYPASSRLS` roles skip row-level security entirely**,
 so tenant isolation only holds when the application connects as an ordinary
-`NOSUPERUSER` role. The `docker compose` Postgres uses a superuser for
-convenience (migrations/admin); wiring a dedicated non-superuser app role — and
-splitting migrate vs runtime credentials — is the first hardening task on the
-skeleton. RLS isolation has been verified against such a role (A/B tenants see
-only their own rows; unset tenant sees none).
+`NOSUPERUSER` role. The `docker compose` init script creates **`plan0_app`**
+(non-superuser) and `.env.example` points `DATABASE_URL` at it, so RLS is
+enforced. The superuser (`plan0`) is used only for container admin. A later
+hardening step splits DDL (a migrate role) from DML (a runtime role) for least
+privilege. RLS isolation is verified both directly and through the authorizer's
+ignored integration test.
 
 ## Layout
 
