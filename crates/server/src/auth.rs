@@ -28,14 +28,26 @@ pub struct CurrentUser {
     pub tenant_id: Uuid,
 }
 
-/// Require an authenticated session, or `401`.
+tokio::task_local! {
+    /// Identity resolved from an `Authorization: Bearer` API token by the
+    /// bearer-auth middleware, scoped to the current request. `require_user`
+    /// falls back to this when there is no session. Unset for session requests.
+    pub static BEARER_USER: Option<CurrentUser>;
+}
+
+/// Require an authenticated caller: a logged-in session, or a valid API token
+/// (resolved into [`BEARER_USER`] by the middleware). Otherwise `401`.
 pub async fn require_user(session: &Session) -> Result<CurrentUser, AppError> {
-    let user_id: Option<Uuid> = session.get(K_UID).await.map_err(|_| AppError::Unauthorized)?;
-    let tenant_id: Option<Uuid> = session.get(K_TID).await.map_err(|_| AppError::Unauthorized)?;
-    match (user_id, tenant_id) {
-        (Some(user_id), Some(tenant_id)) => Ok(CurrentUser { user_id, tenant_id }),
-        _ => Err(AppError::Unauthorized),
+    let user_id: Option<Uuid> = session.get(K_UID).await.unwrap_or(None);
+    let tenant_id: Option<Uuid> = session.get(K_TID).await.unwrap_or(None);
+    if let (Some(user_id), Some(tenant_id)) = (user_id, tenant_id) {
+        return Ok(CurrentUser { user_id, tenant_id });
     }
+    // No session — fall back to a bearer-token identity if one was resolved.
+    if let Ok(Some(cu)) = BEARER_USER.try_with(|cu| *cu) {
+        return Ok(cu);
+    }
+    Err(AppError::Unauthorized)
 }
 
 pub(crate) fn hash_password(pw: &str) -> Result<String, AppError> {
