@@ -7,7 +7,7 @@ use tower_sessions::{MemoryStore, SessionManagerLayer};
 use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
-use crate::{auth, cards, grants, members, pages, spaces};
+use crate::{auth, cards, comments, grants, members, pages, spaces};
 use utoipa::OpenApi;
 
 /// Build the full application router, including the session layer.
@@ -43,6 +43,11 @@ pub fn build_router(state: AppState, secure_cookies: bool) -> Router {
             "/v1/cards/{card_id}",
             put(cards::update_card).delete(cards::delete_card),
         )
+        .route(
+            "/v1/pages/{page_id}/comments",
+            get(comments::list_comments).post(comments::create_comment),
+        )
+        .route("/v1/comments/{comment_id}", delete(comments::delete_comment))
         .route(
             "/v1/grants",
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
@@ -240,6 +245,27 @@ mod tests {
         );
         server
             .delete(&format!("/v1/cards/{card_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+
+        // Comments on the page.
+        let comment_resp = server
+            .post(&format!("/v1/pages/{page_id}/comments"))
+            .json(&json!({ "body": "Looks good" }))
+            .await;
+        comment_resp.assert_status(StatusCode::CREATED);
+        let comment: Value = comment_resp.json();
+        let comment_id = comment["id"].as_str().unwrap().to_string();
+        let comments: Value = server
+            .get(&format!("/v1/pages/{page_id}/comments"))
+            .await
+            .json();
+        assert!(
+            comments.as_array().unwrap().iter().any(|c| c["body"] == json!("Looks good")),
+            "comment should be listed"
+        );
+        server
+            .delete(&format!("/v1/comments/{comment_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
 
