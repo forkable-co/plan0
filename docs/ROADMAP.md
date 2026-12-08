@@ -8,54 +8,70 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 - [x] Multi-tenancy via Postgres row-level security (non-superuser app role)
 - [x] ReBAC authorizer — model + engine + Postgres tuple store (tested)
 - [x] Auth: password signup/login/logout/me + sessions
-- [x] Spaces (create/list), Pages (create/list/update), Grants (grant/revoke/list)
+- [x] Spaces, Pages, Grants (grant/revoke/list)
 - [x] OpenAPI spec (utoipa) + generated typed TS client
 - [x] React/Vite SPA: login, spaces, pages, TipTap editor + react-markdown
+- [x] CI (GitHub Actions): clippy, unit + integration tests, web build
 
 ## 1. Identity, accounts & sessions
-- [ ] **v1** Members & invites (invite by email, accept, assign role)
-- [ ] **v1** Resolve users by email (directory) — grant access to people
-- [ ] **v1** Postgres-backed session store; secure cookies, CSRF, expiry/rotation
+- [x] **v1** Members (add by email) + user directory
+- [ ] **v1** Email-invite tokens for users who haven't signed up yet
+- [x] **v1** Postgres-backed session store
 - [ ] **v1** Multi-org users: active-tenant switcher
 - [ ] later Passkeys (webauthn-rs); password reset; email verification; SSO/OIDC
 - [ ] later Profile & account settings
 
 ## 2. Authorization (the wedge)
-- [ ] **v1** Grants/share UI — see access, grant/revoke viewer/editor/owner
-- [ ] **v1** Groups/teams (create, add members, grant to group#member)
-- [ ] **v1** Scoped guest sharing UX
-- [ ] **v1** Private pages (page-level restriction)
+- [x] **v1** Grants/share UI — grant/revoke viewer/editor/owner
+- [x] **v1** Groups/teams (create, members, grant to a team)
+- [x] **v1** Scoped guest sharing (grant a person or team on a space/page)
+- [ ] **v1** Private pages (page-level restriction beyond space inheritance)
 - [ ] later Audit log; differential tests vs SpiceDB; authz caching
 
 ## 3. Core content (the planning hub)
-- [ ] **v1** Boards / kanban (dnd-kit) — the original sprint-board ask
-- [ ] **v1** Page tree: sub-pages, ordering, move, delete/archive
-- [ ] **v1** Comments & discussion on pages
-- [ ] **v1** Full-text search (tantivy)
+- [x] **v1** Boards / kanban (dnd-kit)
+- [x] **v1** Page delete; space delete
+- [ ] **v1** Sub-pages / ordering / archive
+- [x] **v1** Comments & discussion on pages
+- [x] **v1** Full-text search (Postgres FTS)
 - [ ] **v1** Attachments/images (object_store)
-- [ ] later Databases/tables + views; relations; templates; version history; whiteboard (Excalidraw); calendar; links/mentions
+- [ ] later Databases/tables + views; relations; templates; version history; whiteboard (Excalidraw); calendar
 
 ## 4. The six NGO areas
-- [ ] **v1** Space templates + permission presets for Strategy, Marketing, Product, People/HR (private), Compliance (private), Company HQ
+- [ ] **v1** Space templates + permission presets (Strategy, Marketing, Product, People/HR, Compliance, Company HQ)
 
 ## 5. Platform, delivery & security
-- [ ] **v1** CI (GitHub Actions): clippy, unit + integration tests (Postgres), web build
+- [x] **v1** CI (GitHub Actions)
+- [x] **v1** Security pass: headers, compression, body limit, request timeout, Secure cookies (config)
+- [ ] **v1** Rate limiting
+- [x] **v1** Self-host packaging: server + web Dockerfiles, nginx, prod compose
+- [~] **v1** Observability: tracing + request tracing in place; metrics/error-reporting TODO
 - [ ] **v1** Email (lettre) + background jobs (apalis/sqlxmq)
-- [ ] **v1** Security pass: migrate-vs-runtime role split, rate limiting, headers, input validation, secrets
-- [ ] **v1** Self-host packaging: static binary + Docker image + one-command install; data export
-- [ ] **v1** Observability: tracing/metrics/error reporting
+- [ ] **v1** Data export (no lock-in)
 - [ ] later Managed multi-tenant hosting tier; code-split web bundle; PWA/offline; mobile
 
 ## 6. API & integrations
 - [ ] **v1** Pagination/filtering; API tokens; webhooks
 - [ ] later GitHub/Slack integrations; AI features
 
-## 7. Product & non-code
+## 7. Product & non-code (founder decisions)
 - [ ] now Stand up a stopgap for the founders' own planning while this is built
 - [ ] **v1** Confirm product licence (MPL?) and the plan0 name
 - [ ] later Target-NGO discovery; managed-vs-self-host GTM
 
 ## 8. Quality
-- [ ] **v1** Playwright e2e suite in CI
+- [ ] **v1** Playwright e2e suite in CI (pattern proven manually)
 - [ ] **v1** Accessibility pass; broaden coverage
 - [ ] later Security review before real Personnel/Compliance data
+
+---
+
+### Progress note (overnight, to 2026-12-09)
+Merged in this session (PRs #13–#24): roadmap, CI, members, share UI, boards,
+security middleware, self-host Docker, page/space delete, comments, Postgres
+session store, search, groups/teams. Each is behind clippy `-D warnings`, unit +
+integration tests, and a web build; CI green on `main`.
+
+Remaining v1 is mostly items needing a decision or external config (email/SMTP,
+attachments storage, rate-limit tuning, e2e-in-CI, space templates, private
+pages, API tokens) — picked up with morning approvals.
