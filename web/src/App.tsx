@@ -21,6 +21,7 @@ type GrantRow = components["schemas"]["GrantRow"];
 type Card = components["schemas"]["Card"];
 type Comment = components["schemas"]["Comment"];
 type Attachment = components["schemas"]["Attachment"];
+type EmailSettings = components["schemas"]["EmailSettings"];
 type SearchResult = components["schemas"]["SearchResult"];
 type Group = components["schemas"]["Group"];
 type GroupMember = components["schemas"]["GroupMember"];
@@ -234,6 +235,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
       </form>
       <MembersPanel />
       <GroupsPanel />
+      <SettingsPanel />
     </div>
   );
 }
@@ -784,6 +786,81 @@ function CardChip({ card, onDelete }: { card: Card; onDelete: () => void }) {
       >
         ×
       </button>
+    </div>
+  );
+}
+
+function SettingsPanel() {
+  const [settings, setSettings] = useState<EmailSettings | null>(null);
+  const [fromName, setFromName] = useState("");
+  const [replyTo, setReplyTo] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function load() {
+    const { data } = await api.GET("/v1/settings/email");
+    if (data) {
+      setSettings(data);
+      setFromName(data.from_name ?? "");
+      setReplyTo(data.reply_to ?? "");
+    }
+  }
+  useEffect(() => {
+    load();
+  }, []);
+
+  // Admin-only: the API returns 403 for non-admins, so nothing loads.
+  if (!settings) return null;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    setNote(null);
+    const { data, error } = await api.PUT("/v1/settings/email", {
+      body: { from_name: fromName || null, reply_to: replyTo || null },
+    });
+    if (error) setErr(msg(error));
+    else if (data) {
+      setSettings(data);
+      setNote("Saved.");
+    }
+  }
+
+  async function sendTest() {
+    setErr(null);
+    setNote(null);
+    const { data, error } = await api.POST("/v1/settings/email/test", {});
+    if (error) setErr(msg(error));
+    else if (data) setNote(`Test email sent to ${data.sent_to}.`);
+  }
+
+  return (
+    <div className="card">
+      <h2>Email settings</h2>
+      <p className="muted">
+        Sent from <code>{settings.effective_from}</code> (set by the instance
+        admin). Your organisation can customise the display name and reply-to.
+      </p>
+      <form onSubmit={save}>
+        <label>Sender display name</label>
+        <input
+          placeholder={settings.app_name}
+          value={fromName}
+          onChange={(e) => setFromName(e.target.value)}
+        />
+        <label>Reply-to address</label>
+        <input
+          placeholder="(none)"
+          value={replyTo}
+          onChange={(e) => setReplyTo(e.target.value)}
+        />
+        <button type="submit">Save</button>{" "}
+        <button type="button" className="ghost" onClick={sendTest}>
+          Send test email
+        </button>
+      </form>
+      {note && <div className="muted">{note}</div>}
+      {err && <div className="err">{err}</div>}
     </div>
   );
 }

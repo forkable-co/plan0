@@ -5,6 +5,7 @@ mod cards;
 mod comments;
 mod config;
 mod db;
+mod email;
 mod error;
 mod grants;
 mod groups;
@@ -13,6 +14,7 @@ mod openapi;
 mod pages;
 mod routes;
 mod search;
+mod settings;
 mod spaces;
 mod storage;
 
@@ -38,6 +40,10 @@ pub struct AppState {
     pub authz: PgAuthz,
     /// Attachment bytes store (S3 / local FS / memory), chosen per instance.
     pub store: crate::storage::Store,
+    /// Outbound email transport (smtp / log / memory), chosen per instance.
+    pub mailer: crate::email::Mailer,
+    /// Instance email sender defaults; tenants override name/reply-to.
+    pub email_cfg: crate::email::EmailConfig,
 }
 
 #[tokio::main]
@@ -69,8 +75,10 @@ async fn main() -> anyhow::Result<()> {
 
     let authz = PgAuthz::new(pool.clone());
     let store = storage::from_env()?;
+    let mailer = email::Mailer::from_env()?;
+    let email_cfg = email::EmailConfig::from_env()?;
     let sessions = routes::session_layer(&pool, cfg.secure_cookies).await?;
-    let state = AppState { pool, authz, store };
+    let state = AppState { pool, authz, store, mailer, email_cfg };
 
     let app = routes::build_router(state, sessions, cfg.max_upload_bytes)
         .layer(SetResponseHeaderLayer::overriding(

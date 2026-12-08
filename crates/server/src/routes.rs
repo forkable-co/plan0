@@ -10,7 +10,7 @@ use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
-    attachments, auth, cards, comments, grants, groups, members, pages, search, spaces,
+    attachments, auth, cards, comments, grants, groups, members, pages, search, settings, spaces,
 };
 use utoipa::OpenApi;
 
@@ -84,6 +84,11 @@ pub fn build_router(
             "/v1/attachments/{attachment_id}",
             get(attachments::download_attachment).delete(attachments::delete_attachment),
         )
+        .route(
+            "/v1/settings/email",
+            get(settings::get_email_settings).put(settings::update_email_settings),
+        )
+        .route("/v1/settings/email/test", post(settings::send_test_email))
         .route("/v1/search", get(search::search))
         .route("/v1/groups", get(groups::list_groups).post(groups::create_group))
         .route("/v1/groups/{group_id}", delete(groups::delete_group))
@@ -133,10 +138,17 @@ mod tests {
         let pool = PgPool::connect(&url).await?;
         sqlx::migrate!("./migrations").run(&pool).await?;
         let sessions = session_layer(&pool, false).await?;
+        let mail_store = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let state = AppState {
             pool: pool.clone(),
             authz: PgAuthz::new(pool.clone()),
             store: std::sync::Arc::new(object_store::memory::InMemory::new()),
+            mailer: crate::email::Mailer::Memory(mail_store.clone()),
+            email_cfg: crate::email::EmailConfig {
+                app_name: "plan0".into(),
+                from: "plan0 <noreply@forkable.co>".parse().unwrap(),
+                base_url: "http://localhost:8080".into(),
+            },
         };
 
         let mut server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024));
@@ -430,6 +442,41 @@ mod tests {
             results.as_array().unwrap().iter().any(|r| r["page_id"] == json!(page_id)),
             "search should find the page"
         );
+
+        // Email settings: set a per-tenant display name + reply-to, then fire a
+        // test email and confirm it was sent with the tenant overrides applied.
+        server
+            .put("/v1/settings/email")
+            .json(&json!({ "from_name": "Acme NGO", "reply_to": "team@acme.test" }))
+            .await
+            .assert_status_ok();
+        let es: Value = server.get("/v1/settings/email").await.json();
+        assert_eq!(es["from_name"], json!("Acme NGO"));
+        assert_eq!(es["reply_to"], json!("team@acme.test"));
+        assert!(
+            es["effective_from"].as_str().unwrap().contains("noreply@forkable.co"),
+            "instance sender address is reported"
+        );
+        // Invalid reply-to is rejected.
+        server
+            .put("/v1/settings/email")
+            .json(&json!({ "reply_to": "not-an-email" }))
+            .await
+            .assert_status(StatusCode::BAD_REQUEST);
+        // Restore the valid override, then send the test email.
+        server
+            .put("/v1/settings/email")
+            .json(&json!({ "from_name": "Acme NGO", "reply_to": "team@acme.test" }))
+            .await
+            .assert_status_ok();
+        let test: Value = server.post("/v1/settings/email/test").await.json();
+        assert_eq!(test["sent_to"], json!(email));
+        let sent = mail_store.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1, "one test email captured");
+        assert_eq!(sent[0].to, email);
+        assert!(sent[0].from.contains("Acme NGO"), "tenant display name applied");
+        assert!(sent[0].from.contains("noreply@forkable.co"), "instance address kept");
+        assert_eq!(sent[0].reply_to.as_deref(), Some("team@acme.test"));
 
         // Delete the page, then the whole space.
         server
