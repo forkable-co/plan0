@@ -34,7 +34,7 @@ Priorities anchored on the capability-matrix ranking (access governance first).
 - [ ] **v1** Sub-pages / ordering / archive
 - [x] **v1** Comments & discussion on pages
 - [x] **v1** Full-text search (Postgres FTS)
-- [ ] **v1** Attachments/images (object_store)
+- [x] **v1** Attachments/images (object_store; S3 / local / memory, per instance)
 - [ ] later Databases/tables + views; relations; templates; version history; whiteboard (Excalidraw); calendar
 
 ## 4. The six NGO areas

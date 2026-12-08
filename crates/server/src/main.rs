@@ -1,3 +1,4 @@
+mod attachments;
 mod auth;
 mod authz;
 mod cards;
@@ -13,13 +14,13 @@ mod pages;
 mod routes;
 mod search;
 mod spaces;
+mod storage;
 
 use std::time::Duration;
 
 use axum::http::{HeaderName, HeaderValue, header};
 use sqlx::postgres::PgPoolOptions;
 use tower_http::compression::CompressionLayer;
-use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
@@ -35,6 +36,8 @@ pub struct AppState {
     /// Postgres-backed ReBAC authorizer — the product's core differentiator.
     /// Enforced in the space handlers; see `docs/tech-architecture.md`.
     pub authz: PgAuthz,
+    /// Attachment bytes store (S3 / local FS / memory), chosen per instance.
+    pub store: crate::storage::Store,
 }
 
 #[tokio::main]
@@ -65,10 +68,11 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("migrations applied");
 
     let authz = PgAuthz::new(pool.clone());
+    let store = storage::from_env()?;
     let sessions = routes::session_layer(&pool, cfg.secure_cookies).await?;
-    let state = AppState { pool, authz };
+    let state = AppState { pool, authz, store };
 
-    let app = routes::build_router(state, sessions)
+    let app = routes::build_router(state, sessions, cfg.max_upload_bytes)
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
@@ -82,7 +86,6 @@ async fn main() -> anyhow::Result<()> {
             HeaderValue::from_static("no-referrer"),
         ))
         .layer(CompressionLayer::new())
-        .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(TimeoutLayer::with_status_code(
             axum::http::StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
