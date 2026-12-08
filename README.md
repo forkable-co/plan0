@@ -37,7 +37,9 @@ architecture and upstream-component map.
   `plan0-server --dump-openapi` emits it with no DB, for frontend client codegen.
 - **Web app** (`web/`): React + Vite SPA with a **typed client generated** from
   the OpenAPI spec (openapi-typescript + openapi-fetch) — login, spaces, pages.
-  `pnpm dev` with the backend on :8080 (Vite proxies the API). See `web/README.md`.
+  Page bodies are edited in a **TipTap** editor (markdown round-trip) and rendered
+  with **react-markdown**. `pnpm dev` with the backend on :8080 (Vite proxies the
+  API). See `web/README.md`.
 
 ## Dev quickstart
 

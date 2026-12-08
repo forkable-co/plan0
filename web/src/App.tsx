@@ -1,4 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { EditorContent, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { Markdown } from "tiptap-markdown";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
 
@@ -167,8 +172,8 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
 
 function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   const [pages, setPages] = useState<Page[]>([]);
+  const [selected, setSelected] = useState<Page | null>(null);
   const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
   async function loadPages() {
@@ -186,16 +191,29 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   async function createPage(e: FormEvent) {
     e.preventDefault();
     setErr(null);
-    const { error } = await api.POST("/v1/spaces/{space_id}/pages", {
+    const { data, error } = await api.POST("/v1/spaces/{space_id}/pages", {
       params: { path: { space_id: space.id } },
-      body: { title, body },
+      body: { title, body: "" },
     });
     if (error) setErr(msg(error));
     else {
       setTitle("");
-      setBody("");
-      loadPages();
+      await loadPages();
+      if (data) setSelected(data);
     }
+  }
+
+  if (selected) {
+    return (
+      <PageDetail
+        page={selected}
+        onBack={() => {
+          setSelected(null);
+          loadPages();
+        }}
+        onUpdated={(p) => setSelected(p)}
+      />
+    );
   }
 
   return (
@@ -209,7 +227,9 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
       <h2>Pages</h2>
       <ul>
         {pages.map((p) => (
-          <li key={p.id}>{p.title}</li>
+          <li key={p.id} onClick={() => setSelected(p)}>
+            {p.title}
+          </li>
         ))}
         {pages.length === 0 && <li className="muted">No pages yet.</li>}
       </ul>
@@ -217,11 +237,107 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
         <h2>New page</h2>
         <label>Title</label>
         <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        <label>Body (markdown)</label>
-        <input value={body} onChange={(e) => setBody(e.target.value)} />
         <button type="submit">Create</button>
         {err && <div className="err">{err}</div>}
       </form>
+    </div>
+  );
+}
+
+function PageDetail({
+  page,
+  onBack,
+  onUpdated,
+}: {
+  page: Page;
+  onBack: () => void;
+  onUpdated: (p: Page) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function save(markdown: string) {
+    setErr(null);
+    const { data, error } = await api.PUT("/v1/pages/{page_id}", {
+      params: { path: { page_id: page.id } },
+      body: { title: page.title, body: markdown },
+    });
+    if (error) {
+      setErr(msg(error));
+      return;
+    }
+    if (data) {
+      onUpdated(data);
+      setEditing(false);
+    }
+  }
+
+  return (
+    <div>
+      <p>
+        <button className="ghost" onClick={onBack}>
+          ← Pages
+        </button>
+      </p>
+      <h1>{page.title}</h1>
+      {editing ? (
+        <MarkdownEditor
+          initial={page.body}
+          onSave={save}
+          onCancel={() => setEditing(false)}
+        />
+      ) : (
+        <>
+          <div className="prose card">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {page.body || "_This page is empty._"}
+            </ReactMarkdown>
+          </div>
+          <button onClick={() => setEditing(true)}>Edit</button>
+        </>
+      )}
+      {err && <div className="err">{err}</div>}
+    </div>
+  );
+}
+
+function MarkdownEditor({
+  initial,
+  onSave,
+  onCancel,
+}: {
+  initial: string;
+  onSave: (md: string) => void;
+  onCancel: () => void;
+}) {
+  const editor = useEditor({
+    extensions: [StarterKit, Markdown],
+    content: initial,
+  });
+  if (!editor) return null;
+  return (
+    <div>
+      <div className="editor card">
+        <EditorContent editor={editor} />
+      </div>
+      <div className="row">
+        <button
+          onClick={() =>
+            onSave(
+              (
+                editor.storage as unknown as {
+                  markdown: { getMarkdown(): string };
+                }
+              ).markdown.getMarkdown(),
+            )
+          }
+        >
+          Save
+        </button>
+        <button className="ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

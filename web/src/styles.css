@@ -42,3 +42,12 @@ li:hover { color: var(--accent); }
 .err { color: #b23b3b; font-size: 13px; margin-top: 8px; }
 .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .row > div { flex: 1; min-width: 140px; }
+
+.prose h1 { font-size: 20px; }
+.prose h2 { font-size: 16px; }
+.prose pre { background: rgba(127,127,127,0.12); padding: 10px; border-radius: 8px; overflow: auto; }
+.prose code { background: rgba(127,127,127,0.12); padding: 1px 4px; border-radius: 4px; }
+.prose ul { list-style: disc; padding-left: 22px; }
+.prose a { color: var(--accent); }
+.editor .ProseMirror { min-height: 140px; outline: none; }
+.editor .ProseMirror:focus { outline: none; }
