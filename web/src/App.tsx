@@ -55,26 +55,44 @@ export function App() {
     setInviteToken(null);
   }
 
-  if (loading) return <div className="wrap">Loading…</div>;
+  if (loading)
+    return (
+      <div className="auth-screen">
+        <div className="muted">Loading…</div>
+      </div>
+    );
+  if (inviteToken)
+    return (
+      <AcceptInvite
+        token={inviteToken}
+        onAccepted={(a) => {
+          setMe(a);
+          clearInviteUrl();
+        }}
+        onDismiss={clearInviteUrl}
+      />
+    );
+  if (me) return <Workspace me={me} onLogout={() => setMe(null)} />;
+  return <AuthScreen onAuthed={setMe} />;
+}
+
+function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <div className="wrap">
-      <h1>plan0</h1>
-      {inviteToken ? (
-        <AcceptInvite
-          token={inviteToken}
-          onAccepted={(a) => {
-            setMe(a);
-            clearInviteUrl();
-          }}
-          onDismiss={clearInviteUrl}
-        />
-      ) : me ? (
-        <Workspace me={me} onLogout={() => setMe(null)} />
-      ) : (
-        <AuthScreen onAuthed={setMe} />
-      )}
+    <div className="auth-screen">
+      <div className="auth-box">
+        <div className="auth-brand">
+          <span className="brand-mark">◆</span> plan0
+        </div>
+        {children}
+      </div>
     </div>
   );
+}
+
+function initialsOf(s: string): string {
+  const parts = s.trim().split(/[\s@._-]+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
 function AcceptInvite({
@@ -110,21 +128,29 @@ function AcceptInvite({
 
   if (gone) {
     return (
-      <div className="card">
-        <h2>Invitation unavailable</h2>
-        <p className="muted">
-          This invitation link is invalid, expired, or already used.
-        </p>
-        <button className="ghost" onClick={onDismiss}>
-          Continue
-        </button>
-      </div>
+      <AuthShell>
+        <div className="card">
+          <h2>Invitation unavailable</h2>
+          <p className="muted">
+            This invitation link is invalid, expired, or already used.
+          </p>
+          <button className="ghost" onClick={onDismiss}>
+            Continue
+          </button>
+        </div>
+      </AuthShell>
     );
   }
-  if (!info) return <div className="card">Loading invitation…</div>;
+  if (!info)
+    return (
+      <AuthShell>
+        <div className="card">Loading invitation…</div>
+      </AuthShell>
+    );
 
   return (
-    <form onSubmit={accept} className="card">
+    <AuthShell>
+      <form onSubmit={accept} className="card">
       <h2>Join {info.org_name}</h2>
       <p className="muted">
         Invited as <strong>{info.role}</strong> · {info.email}
@@ -150,8 +176,9 @@ function AcceptInvite({
       <button type="button" className="ghost" onClick={onDismiss}>
         Cancel
       </button>
-      {err && <div className="err">{err}</div>}
-    </form>
+        {err && <div className="err">{err}</div>}
+      </form>
+    </AuthShell>
   );
 }
 
@@ -182,9 +209,10 @@ function AuthScreen({ onAuthed }: { onAuthed: (a: Auth) => void }) {
   }
 
   return (
-    <div className="card">
-      <h2>{mode === "login" ? "Log in" : "Create your org"}</h2>
-      <form onSubmit={submit}>
+    <AuthShell>
+      <div className="card">
+        <h2>{mode === "login" ? "Log in" : "Create your org"}</h2>
+        <form onSubmit={submit}>
         {mode === "signup" && (
           <>
             <label>Org name</label>
@@ -211,9 +239,10 @@ function AuthScreen({ onAuthed }: { onAuthed: (a: Auth) => void }) {
             {mode === "login" ? "Need an account?" : "Have an account?"}
           </button>
         </div>
-        {err && <div className="err">{err}</div>}
-      </form>
-    </div>
+          {err && <div className="err">{err}</div>}
+        </form>
+      </div>
+    </AuthShell>
   );
 }
 
@@ -271,12 +300,28 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     loadSpaces();
   }
 
+  const [view, setView] = useState<"home" | "settings">("home");
+  const [meName, setMeName] = useState("");
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+
+  useEffect(() => {
+    api.GET("/v1/members").then(({ data }) => {
+      const m = data?.find((x) => x.user_id === me.user_id);
+      if (m) setMeName(m.display_name || m.email);
+    });
+  }, [me.user_id]);
+
   async function doSearch(e: FormEvent) {
     e.preventDefault();
+    if (!q.trim()) {
+      setResults([]);
+      return;
+    }
     const { data } = await api.GET("/v1/search", { params: { query: { q } } });
     setResults(data ?? []);
+    setSelected(null);
+    setView("home");
   }
   function openResult(r: SearchResult) {
     const sp = spaces.find((s) => s.id === r.space_id);
@@ -288,108 +333,300 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     onLogout();
   }
 
-  if (selected)
-    return (
-      <SpaceView
-        space={selected}
-        onBack={() => {
-          setSelected(null);
-          loadSpaces();
-        }}
-      />
-    );
+  function openSpace(s: Space) {
+    setSelected(s);
+    setView("home");
+    setResults([]);
+  }
 
   return (
-    <div>
-      <p className="muted">
-        Signed in · tenant {me.tenant_id.slice(0, 8)}…{" "}
-        <button className="ghost" onClick={logout}>
-          Log out
-        </button>
-      </p>
-      <form onSubmit={doSearch} className="row">
-        <div style={{ flex: 3 }}>
+    <div className="app">
+      <aside className="sidebar">
+        <div className="side-brand">
+          <span className="brand-mark">◆</span> plan0
+        </div>
+        <form className="side-search" onSubmit={doSearch}>
           <input
             placeholder="Search pages…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-        </div>
-        <button type="submit">Search</button>
-      </form>
-      {results.length > 0 && (
-        <ul>
-          {results.map((r) => (
-            <li key={r.page_id} onClick={() => openResult(r)}>
-              {r.title}{" "}
-              <span className="muted">
-                in {spaces.find((s) => s.id === r.space_id)?.name ?? "a space"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h2>Spaces</h2>
-      <ul>
-        {spaces.map((s) => (
-          <li key={s.id} onClick={() => setSelected(s)}>
-            <span>
-              {s.is_private && <span title="Restricted">🔒 </span>}
-              {s.name} <span className="muted">/{s.slug}</span>
-            </span>
+        </form>
+        <nav className="side-nav">
+          <div className="side-label">Spaces</div>
+          {spaces.map((s) => (
             <button
-              className="ghost chip-x"
-              onClick={(e) => {
-                e.stopPropagation();
-                deleteSpace(s.id);
-              }}
+              key={s.id}
+              className={"side-item" + (selected?.id === s.id ? " active" : "")}
+              onClick={() => openSpace(s)}
             >
-              delete
+              <span className="side-item-ic">{s.is_private ? "🔒" : "#"}</span>
+              <span className="side-item-tx">{s.name}</span>
             </button>
-          </li>
-        ))}
-        {spaces.length === 0 && <li className="muted">No spaces yet.</li>}
-      </ul>
-      <div className="card">
-        <h2>New space</h2>
-        {templates.length > 0 && (
+          ))}
+          {spaces.length === 0 && <div className="side-empty">No spaces yet</div>}
+          <button
+            className="side-item side-new"
+            onClick={() => {
+              setSelected(null);
+              setView("home");
+            }}
+          >
+            <span className="side-item-ic">＋</span>
+            <span className="side-item-tx">New space</span>
+          </button>
+        </nav>
+        <div className="side-foot">
+          <button
+            className={"side-item" + (view === "settings" ? " active" : "")}
+            onClick={() => {
+              setSelected(null);
+              setView("settings");
+            }}
+          >
+            <span className="side-item-ic">⚙</span>
+            <span className="side-item-tx">Settings</span>
+          </button>
+          <div className="side-user">
+            <div className="side-user-ava">{initialsOf(meName || "U")}</div>
+            <div className="side-user-meta">
+              <div className="side-user-name">{meName || "Signed in"}</div>
+              <div className="side-user-sub">
+                tenant {me.tenant_id.slice(0, 8)}…
+              </div>
+            </div>
+            <button className="btn-icon" title="Log out" onClick={logout}>
+              ⎋
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main">
+        {selected ? (
+          <SpaceView
+            space={selected}
+            onBack={() => {
+              setSelected(null);
+              loadSpaces();
+            }}
+          />
+        ) : view === "settings" ? (
           <>
-            <p className="muted">Start from a template:</p>
+            <div className="topbar">
+              <span className="crumb">
+                <b>Settings</b>
+              </span>
+            </div>
+            <div className="content">
+              <div className="page-head">
+                <h1>Settings</h1>
+                <div className="sub">
+                  Members, teams, access tokens, and organisation preferences.
+                </div>
+              </div>
+              <MembersPanel />
+              <GroupsPanel />
+              <TokensPanel />
+              <SettingsPanel />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="topbar">
+              <span className="crumb">
+                <b>Spaces</b>
+              </span>
+            </div>
+            <div className="content">
+              <SpacesHome
+                spaces={spaces}
+                templates={templates}
+                results={results}
+                onOpen={openSpace}
+                onOpenResult={openResult}
+                onDelete={deleteSpace}
+                onCreate={createSpace}
+                onTemplate={createFromTemplate}
+                slug={slug}
+                setSlug={setSlug}
+                name={name}
+                setName={setName}
+                err={err}
+              />
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function SpacesHome({
+  spaces,
+  templates,
+  results,
+  onOpen,
+  onOpenResult,
+  onDelete,
+  onCreate,
+  onTemplate,
+  slug,
+  setSlug,
+  name,
+  setName,
+  err,
+}: {
+  spaces: Space[];
+  templates: TemplateInfo[];
+  results: SearchResult[];
+  onOpen: (s: Space) => void;
+  onOpenResult: (r: SearchResult) => void;
+  onDelete: (id: string) => void;
+  onCreate: (e: FormEvent) => void;
+  onTemplate: (key: string) => void;
+  slug: string;
+  setSlug: (v: string) => void;
+  name: string;
+  setName: (v: string) => void;
+  err: string | null;
+}) {
+  const [creating, setCreating] = useState(false);
+
+  return (
+    <div>
+      <div className="page-head">
+        <div className="title-row">
+          <h1>Spaces</h1>
+          <div className="head-actions">
+            <button onClick={() => setCreating((c) => !c)}>
+              {creating ? "Close" : "＋ New space"}
+            </button>
+          </div>
+        </div>
+        <div className="sub">
+          A space per team or initiative — each has a kanban board and shared
+          documents.
+        </div>
+      </div>
+
+      {results.length > 0 && (
+        <div className="section">
+          <div className="section-head">
+            <h2>Search results</h2>
+            <span className="count">{results.length}</span>
+          </div>
+          <div className="card" style={{ padding: "6px 14px" }}>
             <ul>
-              {templates.map((t) => (
-                <li
-                  key={t.key}
-                  style={{ cursor: "pointer", display: "block" }}
-                  onClick={() => createFromTemplate(t.key)}
-                >
-                  {t.is_private && <span title="Restricted">🔒 </span>}
-                  <strong>{t.name}</strong>{" "}
-                  <span className="muted">— {t.description}</span>
+              {results.map((r) => (
+                <li key={r.page_id} onClick={() => onOpenResult(r)}>
+                  <span>📄 {r.title}</span>
+                  <span className="muted">
+                    in {spaces.find((s) => s.id === r.space_id)?.name ?? "a space"}
+                  </span>
                 </li>
               ))}
             </ul>
-            <p className="muted">…or create a blank one:</p>
-          </>
-        )}
-        <form onSubmit={createSpace}>
-          <div className="row">
-            <div>
-              <label>Name</label>
-              <input value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div>
-              <label>Slug</label>
-              <input value={slug} onChange={(e) => setSlug(e.target.value)} />
-            </div>
-            <button type="submit">Create</button>
           </div>
-        </form>
-        {err && <div className="err">{err}</div>}
-      </div>
-      <MembersPanel />
-      <GroupsPanel />
-      <TokensPanel />
-      <SettingsPanel />
+        </div>
+      )}
+
+      {creating && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <h2>Create a space</h2>
+          {templates.length > 0 && (
+            <>
+              <p className="muted">
+                Start from a template — it seeds starter pages for you:
+              </p>
+              <div className="tpl-list">
+                {templates.map((t) => (
+                  <button
+                    key={t.key}
+                    className="tpl"
+                    onClick={() => onTemplate(t.key)}
+                  >
+                    <span className="tpl-ic">{t.is_private ? "🔒" : "📋"}</span>
+                    <span>
+                      <span className="tpl-name">{t.name}</span>
+                      <div className="tpl-desc">{t.description}</div>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="muted" style={{ marginTop: 14 }}>
+                …or start from blank:
+              </p>
+            </>
+          )}
+          <form onSubmit={onCreate}>
+            <div className="row">
+              <div>
+                <label>Name</label>
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Fundraising"
+                />
+              </div>
+              <div>
+                <label>Slug</label>
+                <input
+                  value={slug}
+                  onChange={(e) => setSlug(e.target.value)}
+                  placeholder="fundraising"
+                />
+              </div>
+              <button type="submit">Create</button>
+            </div>
+          </form>
+          {err && <div className="err">{err}</div>}
+        </div>
+      )}
+
+      {spaces.length > 0 ? (
+        <div className="space-grid">
+          {spaces.map((s) => (
+            <div key={s.id} className="space-card" onClick={() => onOpen(s)}>
+              <div className="sc-top">
+                <span className="sc-ic">{s.is_private ? "🔒" : "#"}</span>
+                <button
+                  className="chip-x sc-del"
+                  title="Delete space"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(s.id);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              <div>
+                <div className="sc-name">{s.name}</div>
+                <div className="sc-slug">/{s.slug}</div>
+              </div>
+            </div>
+          ))}
+          <button className="space-card add" onClick={() => setCreating(true)}>
+            ＋ New space
+          </button>
+        </div>
+      ) : (
+        !creating && (
+          <div className="empty">
+            <div className="em-ic">🗂️</div>
+            <div className="em-title">No spaces yet</div>
+            <div className="em-sub">
+              Create your first space to start a board and shared docs.
+            </div>
+            <div style={{ marginTop: 14 }}>
+              <button onClick={() => setCreating(true)}>
+                Create your first space
+              </button>
+            </div>
+          </div>
+        )
+      )}
     </div>
   );
 }
@@ -461,10 +698,12 @@ function MembersPanel() {
       <ul>
         {members.map((m) => (
           <li key={m.user_id} style={{ cursor: "default" }}>
-            {m.display_name}{" "}
-            <span className="muted">
-              {m.email} · {m.role}
-            </span>{" "}
+            <span>
+              {m.display_name}{" "}
+              <span className="muted">
+                {m.email} · <span className="pill">{m.role}</span>
+              </span>
+            </span>
             <button className="ghost" onClick={() => remove(m.user_id)}>
               remove
             </button>
@@ -499,7 +738,12 @@ function MembersPanel() {
           .filter((i) => !i.accepted)
           .map((i) => (
             <li key={i.id} style={{ cursor: "default" }}>
-              {i.email} <span className="muted">· {i.role} · pending</span>{" "}
+              <span>
+                {i.email}{" "}
+                <span className="muted">
+                  · <span className="pill">{i.role}</span> · pending
+                </span>
+              </span>
               <button className="ghost" onClick={() => revokeInvite(i.id)}>
                 revoke
               </button>
@@ -532,7 +776,7 @@ function MembersPanel() {
         </div>
         <button type="submit">Send invite</button>
       </form>
-      {note && <div className="muted">{note}</div>}
+      {note && <div className="note">{note}</div>}
       {err && <div className="err">{err}</div>}
     </div>
   );
@@ -542,6 +786,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [selected, setSelected] = useState<Page | null>(null);
   const [title, setTitle] = useState("");
+  const [addingPage, setAddingPage] = useState(false);
   const [isPrivate, setIsPrivate] = useState(space.is_private);
   const [err, setErr] = useState<string | null>(null);
 
@@ -595,44 +840,114 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   }
 
   return (
-    <div>
-      <p>
-        <button className="ghost" onClick={onBack}>
-          ← Spaces
+    <>
+      <div className="topbar">
+        <button className="btn-icon" onClick={onBack} title="Back to spaces">
+          ←
         </button>
-      </p>
-      <h1>
-        {isPrivate && <span title="Restricted">🔒 </span>}
-        {space.name}
-      </h1>
-      <p className="muted">
-        {isPrivate
-          ? "Restricted — org admins and invited people only."
-          : "Open to everyone in the organisation."}{" "}
-        <button className="ghost" onClick={togglePrivacy}>
-          {isPrivate ? "Make open" : "Make restricted"}
-        </button>
-      </p>
-      <Board spaceId={space.id} />
-      <h2>Pages</h2>
-      <ul>
-        {pages.map((p) => (
-          <li key={p.id} onClick={() => setSelected(p)}>
-            {p.is_private && <span title="Private page">🔒 </span>}
-            {p.title}
-          </li>
-        ))}
-        {pages.length === 0 && <li className="muted">No pages yet.</li>}
-      </ul>
-      <form onSubmit={createPage} className="card">
-        <h2>New page</h2>
-        <label>Title</label>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        <button type="submit">Create</button>
-        {err && <div className="err">{err}</div>}
-      </form>
-      <SharePanel objectType="space" objectId={space.id} />
-    </div>
+        <span className="crumb">
+          <span style={{ cursor: "pointer" }} onClick={onBack}>
+            Spaces
+          </span>{" "}
+          / <b>{space.name}</b>
+        </span>
+      </div>
+      <div className="content wide">
+        <div className="page-head">
+          <div className="title-row">
+            <h1>
+              {isPrivate && <span title="Restricted">🔒</span>}
+              {space.name}
+            </h1>
+            <span className={"badge" + (isPrivate ? " lock" : "")}>
+              {isPrivate ? "🔒 Restricted" : "Open"}
+            </span>
+            <div className="head-actions">
+              <button className="ghost" onClick={togglePrivacy}>
+                {isPrivate ? "Make open" : "Make restricted"}
+              </button>
+            </div>
+          </div>
+          <div className="sub">
+            {isPrivate
+              ? "Only org admins and invited people can see this space."
+              : "Open to everyone in your organisation."}
+          </div>
+        </div>
+
+        <div className="section">
+          <div className="section-head">
+            <h2>Board</h2>
+          </div>
+          <Board spaceId={space.id} />
+        </div>
+
+        <div className="section">
+          <div className="section-head">
+            <h2>Pages</h2>
+            <span className="count">{pages.length}</span>
+            <div className="head-actions">
+              <button
+                className="ghost"
+                onClick={() => setAddingPage((v) => !v)}
+              >
+                {addingPage ? "Close" : "＋ New page"}
+              </button>
+            </div>
+          </div>
+          {addingPage && (
+            <form onSubmit={createPage} className="card" style={{ marginBottom: 12 }}>
+              <label>Page title</label>
+              <div className="row">
+                <div>
+                  <input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Q1 plan"
+                    autoFocus
+                  />
+                </div>
+                <button type="submit">Create page</button>
+              </div>
+              {err && <div className="err">{err}</div>}
+            </form>
+          )}
+          {pages.length > 0 ? (
+            <div className="card" style={{ padding: "6px 14px" }}>
+              <ul>
+                {pages.map((p) => (
+                  <li key={p.id} onClick={() => setSelected(p)}>
+                    <span>
+                      {p.is_private && <span title="Private page">🔒 </span>}
+                      📄 {p.title}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            !addingPage && (
+              <div className="empty">
+                <div className="em-ic">📄</div>
+                <div className="em-title">No pages yet</div>
+                <div className="em-sub">
+                  Pages are shared documents — notes, plans, proposals.
+                </div>
+                <div style={{ marginTop: 14 }}>
+                  <button onClick={() => setAddingPage(true)}>
+                    Create a page
+                  </button>
+                </div>
+              </div>
+            )
+          )}
+        </div>
+
+        <div className="section">
+          <SharePanel objectType="space" objectId={space.id} />
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -682,49 +997,76 @@ function PageDetail({
   }
 
   return (
-    <div>
-      <p>
-        <button className="ghost" onClick={onBack}>
-          ← Pages
+    <>
+      <div className="topbar">
+        <button className="btn-icon" onClick={onBack} title="Back to pages">
+          ←
         </button>
-      </p>
-      <h1>
-        {page.is_private && <span title="Private page">🔒 </span>}
-        {page.title}
-      </h1>
-      {page.is_private && (
-        <p className="muted">
-          Private — only people granted access and space managers can see this
-          page.
-        </p>
-      )}
-      {editing ? (
-        <MarkdownEditor
-          initial={page.body}
-          onSave={save}
-          onCancel={() => setEditing(false)}
-        />
-      ) : (
-        <>
+        <span className="crumb">
+          <span style={{ cursor: "pointer" }} onClick={onBack}>
+            Pages
+          </span>{" "}
+          / <b>{page.title}</b>
+        </span>
+      </div>
+      <div className="content">
+        <div className="page-head">
+          <div className="title-row">
+            <h1>
+              {page.is_private && <span title="Private page">🔒</span>}
+              {page.title}
+            </h1>
+            {page.is_private && <span className="badge lock">🔒 Private</span>}
+            {!editing && (
+              <div className="head-actions">
+                <button onClick={() => setEditing(true)}>Edit</button>
+                <button className="ghost" onClick={togglePrivacy}>
+                  {page.is_private ? "Make public" : "Make private"}
+                </button>
+                <button className="ghost" onClick={del}>
+                  Delete
+                </button>
+              </div>
+            )}
+          </div>
+          {page.is_private && (
+            <div className="sub">
+              Only people granted access and space managers can see this page.
+            </div>
+          )}
+        </div>
+
+        {editing ? (
+          <MarkdownEditor
+            initial={page.body}
+            onSave={save}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
           <div className="prose card">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
               {page.body || "_This page is empty._"}
             </ReactMarkdown>
           </div>
-          <button onClick={() => setEditing(true)}>Edit</button>{" "}
-          <button className="ghost" onClick={togglePrivacy}>
-            {page.is_private ? "Make public" : "Make private"}
-          </button>{" "}
-          <button className="ghost" onClick={del}>
-            Delete
-          </button>
-        </>
-      )}
-      {!editing && <Attachments pageId={page.id} />}
-      {!editing && <Comments pageId={page.id} />}
-      {!editing && <SharePanel objectType="page" objectId={page.id} />}
-      {err && <div className="err">{err}</div>}
-    </div>
+        )}
+        {!editing && (
+          <div className="section">
+            <Attachments pageId={page.id} />
+          </div>
+        )}
+        {!editing && (
+          <div className="section">
+            <Comments pageId={page.id} />
+          </div>
+        )}
+        {!editing && (
+          <div className="section">
+            <SharePanel objectType="page" objectId={page.id} />
+          </div>
+        )}
+        {err && <div className="err">{err}</div>}
+      </div>
+    </>
   );
 }
 
@@ -971,12 +1313,11 @@ function Board({ spaceId }: { spaceId: string }) {
   }
 
   return (
-    <div>
-      <h2>Board</h2>
-      <form onSubmit={addCard} className="row">
-        <div style={{ flex: 2 }}>
+    <div className="board-wrap">
+      <form onSubmit={addCard} className="row board-add">
+        <div style={{ flex: 1 }}>
           <input
-            placeholder="New card…"
+            placeholder="Add a card…"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
@@ -985,15 +1326,29 @@ function Board({ spaceId }: { spaceId: string }) {
       </form>
       <DndContext onDragEnd={onDragEnd}>
         <div className="board">
-          {COLUMNS.map((col) => (
-            <Column key={col.key} id={col.key} label={col.label}>
-              {cards
-                .filter((c) => c.status === col.key)
-                .map((c) => (
+          {COLUMNS.map((col) => {
+            const items = cards.filter((c) => c.status === col.key);
+            return (
+              <Column
+                key={col.key}
+                id={col.key}
+                label={col.label}
+                count={items.length}
+              >
+                {items.map((c) => (
                   <CardChip key={c.id} card={c} onDelete={() => del(c.id)} />
                 ))}
-            </Column>
-          ))}
+                {items.length === 0 && (
+                  <div
+                    className="faint"
+                    style={{ fontSize: 12.5, padding: "4px 2px" }}
+                  >
+                    Drop cards here
+                  </div>
+                )}
+              </Column>
+            );
+          })}
         </div>
       </DndContext>
       {err && <div className="err">{err}</div>}
@@ -1004,16 +1359,21 @@ function Board({ spaceId }: { spaceId: string }) {
 function Column({
   id,
   label,
+  count,
   children,
 }: {
   id: string;
   label: string;
+  count: number;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <div ref={setNodeRef} className={"column" + (isOver ? " over" : "")}>
-      <h3>{label}</h3>
+      <div className="column-head">
+        <h3>{label}</h3>
+        <span className="col-count">{count}</span>
+      </div>
       {children}
     </div>
   );
@@ -1081,11 +1441,9 @@ function TokensPanel() {
         your permissions.
       </p>
       {fresh && (
-        <div className="card">
+        <div className="token-reveal">
           <strong>Copy your new token now — it won't be shown again:</strong>
-          <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-            {fresh}
-          </pre>
+          <pre>{fresh}</pre>
           <button className="ghost" onClick={() => setFresh(null)}>
             Done
           </button>
@@ -1190,14 +1548,22 @@ function SettingsPanel() {
           Send test email
         </button>
       </form>
-      {note && <div className="muted">{note}</div>}
+      {note && <div className="note">{note}</div>}
       {err && <div className="err">{err}</div>}
 
-      <h2>Data export</h2>
-      <p className="muted">
-        Download your organisation's content as JSON — no lock-in.
-      </p>
-      <a href="/v1/export">Export all data (JSON)</a>
+      <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid var(--line)" }}>
+        <h2>Data export</h2>
+        <p className="muted">
+          Download your organisation's content as JSON — no lock-in, ever.
+        </p>
+        <a
+          className="btn ghost"
+          href="/v1/export"
+          style={{ display: "inline-block", marginTop: 4 }}
+        >
+          ⭳ Export all data (JSON)
+        </a>
+      </div>
     </div>
   );
 }
