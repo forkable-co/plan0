@@ -131,9 +131,11 @@ function SprintHeader({
 
 function BacklogColumn({
   count,
+  onAdd,
   children,
 }: {
   count: number;
+  onAdd?: (title: string) => void;
   children: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: "backlog" });
@@ -145,6 +147,7 @@ function BacklogColumn({
       </div>
       <div className="backlog-hint">Drag cards in to plan the sprint</div>
       {children}
+      {onAdd && <QuickAdd onAdd={onAdd} />}
     </div>
   );
 }
@@ -188,7 +191,6 @@ export function Board({
   const [epics, setEpics] = useState<Epic[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
-  const [title, setTitle] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
   const [filterEpic, setFilterEpic] = useState<string>(initialEpic ?? "all"); // all | none | <epicId>
@@ -239,21 +241,24 @@ export function Board({
   const memberName = (id?: string | null) =>
     members.find((m) => m.user_id === id)?.display_name ?? null;
 
-  async function addCard(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    const epic_id = filterEpic !== "all" && filterEpic !== "none" ? filterEpic : undefined;
-    const sprint_id =
-      sprintFilter !== "all" && sprintFilter !== "backlog" ? sprintFilter : undefined;
+  // Context from the current filters, so a quick-add inherits where you are.
+  const ctxEpic =
+    filterEpic !== "all" && filterEpic !== "none" ? filterEpic : undefined;
+  const ctxSprint =
+    sprintFilter !== "all" && sprintFilter !== "backlog" ? sprintFilter : undefined;
+
+  async function createCard(body: {
+    title: string;
+    status?: string;
+    epic_id?: string | null;
+    sprint_id?: string | null;
+  }) {
     const { error } = await api.POST("/v1/spaces/{space_id}/cards", {
       params: { path: { space_id: spaceId } },
-      body: { title, epic_id, sprint_id },
+      body,
     });
     if (error) setErr(msg(error));
-    else {
-      setTitle("");
-      load();
-    }
+    else load();
   }
 
   // Persist the full card (the API's UpdateCard replaces all fields).
@@ -390,16 +395,6 @@ export function Board({
   return (
     <div className="board-wrap">
       <div className="board-toolbar">
-        <form onSubmit={addCard} className="board-add">
-          <input
-            placeholder="Add a card…"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <button type="submit">
-            <Icon name="plus" size={15} /> Add
-          </button>
-        </form>
         <div className="board-tools">
           <label className="field-inline">
             <Icon name="calendar" size={14} />
@@ -478,6 +473,14 @@ export function Board({
                         label={col.label}
                         count={items.length}
                         compact
+                        onAdd={(t) =>
+                          createCard({
+                            title: t,
+                            status: col.key,
+                            epic_id: lane.key === "none" ? null : lane.key,
+                            sprint_id: ctxSprint,
+                          })
+                        }
                       >
                         {items.map(cardView)}
                       </Column>
@@ -490,7 +493,10 @@ export function Board({
           </div>
         ) : sprintView ? (
           <div className="sprint-plan">
-            <BacklogColumn count={backlogCards.length}>
+            <BacklogColumn
+              count={backlogCards.length}
+              onAdd={(t) => createCard({ title: t, epic_id: ctxEpic, sprint_id: null })}
+            >
               {backlogCards.map(cardView)}
               {backlogCards.length === 0 && (
                 <div className="drop-hint">Backlog is empty</div>
@@ -505,6 +511,14 @@ export function Board({
                     id={`sp::${col.key}`}
                     label={col.label}
                     count={items.length}
+                    onAdd={(t) =>
+                      createCard({
+                        title: t,
+                        status: col.key,
+                        sprint_id: ctxSprint,
+                        epic_id: ctxEpic,
+                      })
+                    }
                   >
                     {items.map(cardView)}
                     {items.length === 0 && (
@@ -520,7 +534,20 @@ export function Board({
             {COLUMNS.map((col) => {
               const items = visible.filter((c) => c.status === col.key);
               return (
-                <Column key={col.key} id={col.key} label={col.label} count={items.length}>
+                <Column
+                  key={col.key}
+                  id={col.key}
+                  label={col.label}
+                  count={items.length}
+                  onAdd={(t) =>
+                    createCard({
+                      title: t,
+                      status: col.key,
+                      epic_id: ctxEpic,
+                      sprint_id: ctxSprint,
+                    })
+                  }
+                >
                   {items.map(cardView)}
                   {items.length === 0 && (
                     <div className="drop-hint">Drop cards here</div>
@@ -669,17 +696,78 @@ export function SpaceOverview({
   );
 }
 
+// Inline "+ Add a card" affordance (Trello-style): expands to an input that
+// creates in whatever context the caller wires up, and stays open for rapid add.
+function QuickAdd({
+  onAdd,
+  label = "Add a card",
+}: {
+  onAdd: (title: string) => void;
+  label?: string;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [val, setVal] = useState("");
+  const submit = () => {
+    const t = val.trim();
+    if (t) {
+      onAdd(t);
+      setVal("");
+    }
+  };
+  if (!adding) {
+    return (
+      <button className="col-add-btn" onClick={() => setAdding(true)}>
+        <Icon name="plus" size={14} /> {label}
+      </button>
+    );
+  }
+  return (
+    <div className="col-add">
+      <textarea
+        autoFocus
+        rows={2}
+        value={val}
+        placeholder="Card title…"
+        onChange={(e) => setVal(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          } else if (e.key === "Escape") {
+            setAdding(false);
+            setVal("");
+          }
+        }}
+      />
+      <div className="col-add-actions">
+        <button onClick={submit}>Add</button>
+        <button
+          className="ghost"
+          onClick={() => {
+            setAdding(false);
+            setVal("");
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Column({
   id,
   label,
   count,
   compact,
+  onAdd,
   children,
 }: {
   id: string;
   label: string;
   count: number;
   compact?: boolean;
+  onAdd?: (title: string) => void;
   children: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
@@ -693,6 +781,7 @@ function Column({
         <span className="col-count">{count}</span>
       </div>
       {children}
+      {onAdd && <QuickAdd onAdd={onAdd} />}
     </div>
   );
 }
