@@ -693,6 +693,51 @@ li.muted:hover { background: transparent; }
 }
 .link-pop button { flex: none; }
 
+/* Slash command menu */
+.slash-pop { position: absolute; z-index: 60; }
+.slash-menu {
+  width: 272px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-lg);
+}
+.slash-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+}
+.slash-item:hover,
+.slash-item.active { background: var(--accent-weak); }
+.slash-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.slash-item.active .slash-ic { background: var(--surface); border-color: var(--line-strong); }
+.slash-txt { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.slash-title { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.slash-desc { font-size: 11.5px; color: var(--muted); }
+.slash-empty { padding: 10px 12px; font-size: 13px; color: var(--muted); }
+
 /* Editing surface typography tweaks */
 .editor .ProseMirror > * { margin-top: 0; }
 .editor .ProseMirror hr {

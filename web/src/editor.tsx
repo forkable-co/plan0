@@ -14,6 +14,7 @@ import { Markdown } from "tiptap-markdown";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { SlashCommand } from "./slash";
 
 export function getMarkdown(editor: Editor): string {
   return (
@@ -284,6 +285,7 @@ export function PageEditor({
       Placeholder.configure({
         placeholder: "Type ‘/’ for commands, or just start writing…",
       }),
+      SlashCommand,
     ],
     content: initial,
   });
