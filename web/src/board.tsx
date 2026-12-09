@@ -71,6 +71,70 @@ export function fmtRange(a?: string | null, b?: string | null): string {
   return "no dates";
 }
 
+function daysLeft(ends?: string | null): number | null {
+  if (!ends) return null;
+  const end = new Date(ends + "T23:59:59").getTime();
+  return Math.ceil((end - Date.now()) / 86400000);
+}
+
+function SprintHeader({
+  sprint,
+  progress,
+}: {
+  sprint: Sprint;
+  progress: { done: number; total: number };
+}) {
+  const dl = daysLeft(sprint.ends_on);
+  const p = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
+  return (
+    <div className="sprint-header">
+      <div className="sh-row">
+        <span className="as-badge">
+          <Icon name="calendar" size={13} /> Sprint
+        </span>
+        <span className="sh-name">{sprint.name}</span>
+        <span className="sprint-dates">{fmtRange(sprint.starts_on, sprint.ends_on)}</span>
+        {dl !== null && (
+          <span className={"sh-days" + (dl < 0 ? " over" : dl <= 2 ? " soon" : "")}>
+            {dl < 0
+              ? `ended ${-dl}d ago`
+              : dl === 0
+                ? "ends today"
+                : `${dl} day${dl === 1 ? "" : "s"} left`}
+          </span>
+        )}
+        <span className="sh-prog">
+          {progress.done}/{progress.total} done · {p}%
+        </span>
+      </div>
+      {sprint.goal && <div className="sh-goal">{sprint.goal}</div>}
+      <div className="progress-bar big">
+        <div className="progress-fill" style={{ width: `${p}%`, background: "var(--accent)" }} />
+      </div>
+    </div>
+  );
+}
+
+function BacklogColumn({
+  count,
+  children,
+}: {
+  count: number;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: "backlog" });
+  return (
+    <div ref={setNodeRef} className={"column backlog-col" + (isOver ? " over" : "")}>
+      <div className="column-head">
+        <h3>Backlog</h3>
+        <span className="col-count">{count}</span>
+      </div>
+      <div className="backlog-hint">Drag cards in to plan the sprint</div>
+      {children}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 function Avatar({ name }: { name: string }) {
@@ -207,7 +271,12 @@ export function Board({
     toast("Card deleted");
   }
 
-  function moveCard(cardId: string, toStatus: string, toEpicKey?: string) {
+  function moveCard(
+    cardId: string,
+    toStatus: string,
+    toEpicKey?: string,
+    toSprint?: string | null,
+  ) {
     const card = cards.find((c) => c.id === cardId);
     if (!card) return;
     const epic_id =
@@ -216,19 +285,32 @@ export function Board({
         : toEpicKey === "none"
           ? null
           : toEpicKey;
-    if (card.status === toStatus && epic_id === card.epic_id) return;
+    const sprint_id = toSprint === undefined ? card.sprint_id : toSprint;
+    if (
+      card.status === toStatus &&
+      epic_id === card.epic_id &&
+      sprint_id === card.sprint_id
+    )
+      return;
     const maxPos = Math.max(
       0,
       ...cards.filter((c) => c.status === toStatus).map((c) => c.position),
     );
-    void patchCard(card, { status: toStatus, epic_id, position: maxPos + 1 });
+    void patchCard(card, { status: toStatus, epic_id, sprint_id, position: maxPos + 1 });
   }
 
   function onDragEnd(ev: DragEndEvent) {
     const cardId = String(ev.active.id);
     const over = ev.over ? String(ev.over.id) : undefined;
     if (!over) return;
-    if (over.includes("::")) {
+    const card = cards.find((c) => c.id === cardId);
+    if (over === "backlog") {
+      // Pull a card out of the sprint, keeping its status.
+      if (card) moveCard(cardId, card.status, undefined, null);
+    } else if (over.startsWith("sp::")) {
+      // Drop into the active sprint at the chosen column.
+      moveCard(cardId, over.slice(4), undefined, sprintFilter);
+    } else if (over.includes("::")) {
       const [epicKey, status] = over.split("::");
       moveCard(cardId, status, epicKey);
     } else {
@@ -254,6 +336,15 @@ export function Board({
     const done = bySprint.filter((c) => c.status === "done").length;
     return { done, total };
   }, [bySprint, sprintFilter]);
+
+  const selectedSprint =
+    sprintFilter !== "all" && sprintFilter !== "backlog"
+      ? sprints.find((s) => s.id === sprintFilter)
+      : undefined;
+  // Sprint-planning layout: a specific sprint is selected and we're not in
+  // epic-swimlane mode. Shows a backlog you can drag cards into/out of.
+  const sprintView = !!selectedSprint && !grouped;
+  const backlogCards = useMemo(() => cards.filter((c) => !c.sprint_id), [cards]);
 
   const cardView = (c: Card) => (
     <CardChip
@@ -334,6 +425,13 @@ export function Board({
         </div>
       </div>
 
+      {selectedSprint && (
+        <SprintHeader
+          sprint={selectedSprint}
+          progress={sprintProgress ?? { done: 0, total: 0 }}
+        />
+      )}
+
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         {grouped && filterEpic === "all" ? (
           <div className="swimlanes">
@@ -372,6 +470,33 @@ export function Board({
               </div>
             ))}
             {lanes.length === 0 && <div className="empty-lanes">No cards yet.</div>}
+          </div>
+        ) : sprintView ? (
+          <div className="sprint-plan">
+            <BacklogColumn count={backlogCards.length}>
+              {backlogCards.map(cardView)}
+              {backlogCards.length === 0 && (
+                <div className="drop-hint">Backlog is empty</div>
+              )}
+            </BacklogColumn>
+            <div className="board sprint-board">
+              {COLUMNS.map((col) => {
+                const items = visible.filter((c) => c.status === col.key);
+                return (
+                  <Column
+                    key={col.key}
+                    id={`sp::${col.key}`}
+                    label={col.label}
+                    count={items.length}
+                  >
+                    {items.map(cardView)}
+                    {items.length === 0 && (
+                      <div className="drop-hint">Drop cards here</div>
+                    )}
+                  </Column>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <div className="board">
