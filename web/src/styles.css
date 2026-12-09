@@ -576,7 +576,60 @@ li.muted:hover { background: transparent; }
 
 /* ---------- Kanban ---------- */
 .board-wrap { margin: 4px 0 8px; }
-.board-add { max-width: 420px; margin-bottom: 14px; }
+
+/* Board toolbar: add-card on the left, view controls on the right */
+.board-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.board-add { display: flex; gap: 8px; flex: 1; min-width: 240px; max-width: 420px; }
+.board-add input { margin: 0; }
+.board-add button { flex: none; }
+.board-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 9px;
+  height: 34px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--muted);
+}
+.field-inline select {
+  border: 0;
+  background: transparent;
+  margin: 0;
+  padding: 0 6px;
+  height: 32px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.toggle.on {
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+
+/* Swimlanes: one row of columns per epic */
+.swimlanes { display: flex; flex-direction: column; gap: 14px; }
+.swimlane {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 10px 12px 12px;
+  background: var(--surface-2);
+}
+.swimlane-head { display: flex; align-items: center; gap: 8px; margin: 2px 2px 10px; }
+.swimlane .board { gap: 10px; }
+.swimlane .column { background: var(--surface); }
+.empty-lanes { color: var(--faint); font-size: 13px; padding: 8px 2px; }
+.drop-hint { font-size: 12.5px; color: var(--faint); padding: 4px 2px; }
+
 .board {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -613,14 +666,12 @@ li.muted:hover { background: transparent; }
   padding: 0 7px;
 }
 .chip {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
+  display: block;
   background: var(--surface);
   border: 1px solid var(--line);
+  border-left: 3px solid transparent;
   border-radius: var(--r-sm);
-  padding: 10px 11px;
+  padding: 9px 11px;
   margin-bottom: 8px;
   cursor: grab;
   box-shadow: var(--shadow-sm);
@@ -629,7 +680,129 @@ li.muted:hover { background: transparent; }
 }
 .chip:hover { box-shadow: var(--shadow-md); }
 .chip:active { cursor: grabbing; }
-.chip span { overflow-wrap: anywhere; }
+.chip-title { overflow-wrap: anywhere; line-height: 1.4; }
+.chip-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.chip-spacer { flex: 1; }
+
+/* Epic chip (coloured pill) */
+.epic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.epic-chip.sm { font-size: 11px; padding: 1px 8px 1px 6px; }
+.epic-chip.muted-chip { background: var(--surface-3); color: var(--muted); }
+.epic-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+/* Assignee avatar */
+.ava {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+/* Card detail drawer */
+.drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(16, 33, 28, 0.32);
+  backdrop-filter: blur(2px);
+  display: flex;
+  justify-content: flex-end;
+  animation: scrim-in 0.12s ease;
+}
+@keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+.drawer {
+  width: min(560px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+  padding: 18px 22px 28px;
+  animation: drawer-in 0.16s ease;
+}
+@keyframes drawer-in { from { transform: translateX(16px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.status-select {
+  margin: 0;
+  width: auto;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 20px;
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+}
+.drawer-title {
+  margin: 0 0 16px;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+}
+.drawer-title:hover { border-color: var(--line); }
+.drawer-title:focus { border-color: var(--accent); background: var(--surface); }
+.drawer-fields { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
+.drawer-field { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
+.df-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); font-weight: 600; }
+.drawer-field select { margin: 0; }
+.drawer-section { margin-bottom: 18px; }
+.drawer-section .df-label { margin-bottom: 7px; }
+.drawer-desc {
+  min-height: 60px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  cursor: text;
+}
+.drawer-desc:hover { border-color: var(--line-strong); }
+.drawer-foot { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.ghost.danger { color: var(--danger); }
+.ghost.danger:hover { background: var(--danger-weak); border-color: transparent; }
+
+/* Epics manager panel */
+.epics-manager { margin-bottom: 16px; }
+.em-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.em-head h3 { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.epic-list { margin: 8px 0 14px; }
+.epic-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; }
+.epic-row:hover { background: transparent; }
+.epic-name { flex: 1; margin: 0; min-width: 120px; }
+.epic-status { margin: 0; width: auto; flex: none; }
+.epic-create { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.epic-create input { flex: 1; margin: 0; }
+.epic-create button { flex: none; }
+.color-dots { display: inline-flex; gap: 4px; flex: none; }
+.color-dot {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.color-dot.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--surface) inset; }
 
 /* ---------- Prose / editor ---------- */
 .prose { line-height: 1.65; }

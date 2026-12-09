@@ -294,6 +294,92 @@
         }
       }
     },
+    "/v1/epics/{epic_id}": {
+      "put": {
+        "tags": [
+          "epics"
+        ],
+        "operationId": "update_epic",
+        "parameters": [
+          {
+            "name": "epic_id",
+            "in": "path",
+            "description": "Epic id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEpic"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Epic"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "epics"
+        ],
+        "operationId": "delete_epic",
+        "parameters": [
+          {
+            "name": "epic_id",
+            "in": "path",
+            "description": "Epic id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/export": {
       "get": {
         "tags": [
@@ -1668,6 +1754,96 @@
         }
       }
     },
+    "/v1/spaces/{space_id}/epics": {
+      "get": {
+        "tags": [
+          "epics"
+        ],
+        "operationId": "list_epics",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "description": "Space id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Epic"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "epics"
+        ],
+        "operationId": "create_epic",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "description": "Space id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEpic"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Epic"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/spaces/{space_id}/pages": {
       "get": {
         "tags": [
@@ -2021,9 +2197,29 @@
           "space_id",
           "title",
           "status",
-          "position"
+          "position",
+          "description"
         ],
         "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Optional member the card is assigned to."
+          },
+          "description": {
+            "type": "string"
+          },
+          "epic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Optional epic this card is grouped under (by *what* the work is)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -2089,6 +2285,23 @@
           "title"
         ],
         "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "epic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "status": {
             "type": "string"
           },
@@ -2104,6 +2317,26 @@
         ],
         "properties": {
           "body": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateEpic": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -2232,6 +2465,49 @@
               "null"
             ],
             "description": "Tenant override for the reply-to address (null = none)."
+          }
+        }
+      },
+      "Epic": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "space_id",
+          "title",
+          "description",
+          "color",
+          "status",
+          "position"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "number",
+            "format": "double"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -2677,6 +2953,23 @@
           "position"
         ],
         "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "epic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "position": {
             "type": "number",
             "format": "double"
@@ -2705,6 +2998,34 @@
               "null"
             ],
             "description": "New reply-to address, or null to clear. Validated as an email address."
+          }
+        }
+      },
+      "UpdateEpic": {
+        "type": "object",
+        "required": [
+          "title",
+          "description",
+          "color",
+          "status",
+          "position"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number",
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -2749,6 +3070,10 @@
     {
       "name": "cards",
       "description": "Board cards"
+    },
+    {
+      "name": "epics",
+      "description": "Epics"
     },
     {
       "name": "comments",

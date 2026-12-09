@@ -99,7 +99,7 @@ function Toolbar({
 }: {
   editor: Editor;
   onLink: () => void;
-  onImage: () => void;
+  onImage?: () => void;
 }) {
   useEditorTick(editor);
   const chain = () => editor.chain().focus();
@@ -158,16 +158,18 @@ function Toolbar({
       >
         <Icon name="link" size={16} />
       </button>
-      <button
-        type="button"
-        className="tb-btn"
-        title="Image"
-        aria-label="Image"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onImage}
-      >
-        <Icon name="image" size={16} />
-      </button>
+      {onImage && (
+        <button
+          type="button"
+          className="tb-btn"
+          title="Image"
+          aria-label="Image"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onImage}
+        >
+          <Icon name="image" size={16} />
+        </button>
+      )}
       <button
         type="button"
         className="tb-btn"
@@ -316,7 +318,8 @@ export function PageEditor({
   onSave,
   onCancel,
 }: {
-  pageId: string;
+  // When pageId is omitted (e.g. a card description), image upload is disabled.
+  pageId?: string;
   initial: string;
   onSave: (md: string) => void;
   onCancel: () => void;
@@ -326,6 +329,7 @@ export function PageEditor({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const insertImages = (files: File[]) => {
+    if (!pageId) return;
     for (const file of files) {
       void uploadImage(pageId, file).then((src) => {
         if (src) editorRef.current?.chain().focus().setImage({ src, alt: file.name }).run();
@@ -367,11 +371,13 @@ export function PageEditor({
   });
   editorRef.current = editor;
 
-  // Let the "/Image" slash command open this editor's file picker.
+  // Let the "/Image" slash command open this editor's file picker (only when
+  // images are supported, i.e. a pageId is provided).
   useEffect(() => {
+    if (!pageId) return;
     setImagePicker(() => fileRef.current?.click());
     return () => setImagePicker(null);
-  }, []);
+  }, [pageId]);
 
   if (!editor) return null;
 
@@ -385,7 +391,7 @@ export function PageEditor({
       <Toolbar
         editor={editor}
         onLink={openLink}
-        onImage={() => fileRef.current?.click()}
+        onImage={pageId ? () => fileRef.current?.click() : undefined}
       />
       {linkOpen && (
         <LinkPopover
@@ -398,17 +404,19 @@ export function PageEditor({
       <div className="editor card">
         <EditorContent editor={editor} className="prose" />
       </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        multiple
-        style={{ display: "none" }}
-        onChange={(e) => {
-          insertImages(imageFilesFrom(e.target.files));
-          e.target.value = "";
-        }}
-      />
+      {pageId && (
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          style={{ display: "none" }}
+          onChange={(e) => {
+            insertImages(imageFilesFrom(e.target.files));
+            e.target.value = "";
+          }}
+        />
+      )}
       <div className="row editor-actions">
         <button onClick={() => onSave(getMarkdown(editor))}>
           <Icon name="check" size={15} /> Save

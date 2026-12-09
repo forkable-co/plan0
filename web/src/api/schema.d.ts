@@ -103,6 +103,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/epics/{epic_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_epic"];
+        post?: never;
+        delete: operations["delete_epic"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export": {
         parameters: {
             query?: never;
@@ -539,6 +555,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{space_id}/epics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_epics"];
+        put?: never;
+        post: operations["create_epic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{space_id}/pages": {
         parameters: {
             query?: never;
@@ -656,6 +688,17 @@ export interface components {
             user_id: string;
         };
         Card: {
+            /**
+             * Format: uuid
+             * @description Optional member the card is assigned to.
+             */
+            assignee_id?: string | null;
+            description: string;
+            /**
+             * Format: uuid
+             * @description Optional epic this card is grouped under (by *what* the work is).
+             */
+            epic_id?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: double */
@@ -680,11 +723,22 @@ export interface components {
             page_id: string;
         };
         CreateCard: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            description?: string;
+            /** Format: uuid */
+            epic_id?: string | null;
             status?: string;
             title: string;
         };
         CreateComment: {
             body: string;
+        };
+        CreateEpic: {
+            color?: string;
+            description?: string;
+            status?: string;
+            title: string;
         };
         CreateFromTemplate: {
             /** @description Optional name; defaults to the template's name. */
@@ -725,6 +779,20 @@ export interface components {
             from_name?: string | null;
             /** @description Tenant override for the reply-to address (null = none). */
             reply_to?: string | null;
+        };
+        Epic: {
+            color: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: double */
+            position: number;
+            /** Format: uuid */
+            space_id: string;
+            status: string;
+            /** Format: uuid */
+            tenant_id: string;
+            title: string;
         };
         GrantReq: {
             /** Format: uuid */
@@ -862,6 +930,11 @@ export interface components {
             prefix: string;
         };
         UpdateCard: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            description?: string;
+            /** Format: uuid */
+            epic_id?: string | null;
             /** Format: double */
             position: number;
             status: string;
@@ -872,6 +945,14 @@ export interface components {
             from_name?: string | null;
             /** @description New reply-to address, or null to clear. Validated as an email address. */
             reply_to?: string | null;
+        };
+        UpdateEpic: {
+            color: string;
+            description: string;
+            /** Format: double */
+            position: number;
+            status: string;
+            title: string;
         };
         UpdatePage: {
             body: string;
@@ -1153,6 +1234,94 @@ export interface operations {
             path: {
                 /** @description Comment id */
                 comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_epic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Epic id */
+                epic_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEpic"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Epic"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_epic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Epic id */
+                epic_id: string;
             };
             cookie?: never;
         };
@@ -2445,6 +2614,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Card"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_epics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Epic"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_epic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEpic"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Epic"];
                 };
             };
             400: {

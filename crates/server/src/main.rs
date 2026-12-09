@@ -6,6 +6,7 @@ mod comments;
 mod config;
 mod db;
 mod email;
+mod epics;
 mod error;
 mod export;
 mod grants;

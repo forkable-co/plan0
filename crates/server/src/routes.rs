@@ -17,7 +17,7 @@ use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
-    attachments, auth, cards, comments, export, grants, groups, invitations, members, pages,
+    attachments, auth, cards, comments, epics, export, grants, groups, invitations, members, pages,
     search, settings, spaces, templates, tokens,
 };
 use utoipa::OpenApi;
@@ -108,6 +108,14 @@ pub fn build_router(
         .route(
             "/v1/cards/{card_id}",
             put(cards::update_card).delete(cards::delete_card),
+        )
+        .route(
+            "/v1/spaces/{space_id}/epics",
+            get(epics::list_epics).post(epics::create_epic),
+        )
+        .route(
+            "/v1/epics/{epic_id}",
+            put(epics::update_epic).delete(epics::delete_epic),
         )
         .route(
             "/v1/pages/{page_id}/comments",
@@ -444,6 +452,35 @@ mod tests {
         );
         server
             .delete(&format!("/v1/cards/{card_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+
+        // Epics: create one, link a card to it, list it, then delete it (the
+        // FK nulls the card's epic_id rather than removing the card).
+        let epic_resp = server
+            .post(&format!("/v1/spaces/{space_id}/epics"))
+            .json(&json!({ "title": "Onboarding", "color": "sky", "status": "active" }))
+            .await;
+        epic_resp.assert_status(StatusCode::CREATED);
+        let epic: Value = epic_resp.json();
+        let epic_id = epic["id"].as_str().unwrap().to_string();
+        assert_eq!(epic["color"], json!("sky"));
+        let ecard = server
+            .post(&cards_path)
+            .json(&json!({ "title": "Flow design", "epic_id": epic_id }))
+            .await;
+        ecard.assert_status(StatusCode::CREATED);
+        assert_eq!(ecard.json::<Value>()["epic_id"], json!(epic_id));
+        let epics: Value = server
+            .get(&format!("/v1/spaces/{space_id}/epics"))
+            .await
+            .json();
+        assert!(
+            epics.as_array().unwrap().iter().any(|e| e["id"] == json!(epic_id)),
+            "created epic should be listed"
+        );
+        server
+            .delete(&format!("/v1/epics/{epic_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
 
