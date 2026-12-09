@@ -367,12 +367,20 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="side-brand">
+        <button
+          type="button"
+          className="side-brand"
+          title="Go to all spaces"
+          onClick={() => {
+            setSelected(null);
+            setView("home");
+          }}
+        >
           <span className="brand-mark">
             <Icon name="branch" size={17} />
           </span>{" "}
           plan0
-        </div>
+        </button>
         <form className="side-search" onSubmit={doSearch}>
           <span className="srch-ic">
             <Icon name="search" size={15} />
@@ -1768,7 +1776,7 @@ function Attachments({ pageId }: { pageId: string }) {
         {files.length === 0 && <li className="muted">No attachments yet.</li>}
       </ul>
       <form onSubmit={upload} className="row">
-        <input type="file" name="file" />
+        <input type="file" name="file" className="file-field" />
         <button type="submit" disabled={busy}>
           {busy ? "Uploading…" : "Upload"}
         </button>

@@ -114,11 +114,21 @@ code {
   display: flex;
   align-items: center;
   gap: 9px;
+  width: 100%;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
   padding: 6px 8px 10px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r);
 }
+.side-brand:hover { color: var(--accent-ink); }
 .brand-mark {
   display: inline-grid;
   place-items: center;
@@ -363,6 +373,36 @@ select { cursor: pointer; }
 .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .row > div { flex: 1; min-width: 150px; }
 .row button { flex: none; }
+
+/* Styled native file input */
+.file-field {
+  flex: 1;
+  min-width: 180px;
+  padding: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.file-field::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 550;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.file-field::file-selector-button:hover {
+  background: var(--surface-3);
+  border-color: var(--faint);
+}
 
 .err {
   color: var(--danger);
