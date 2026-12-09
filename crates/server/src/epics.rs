@@ -24,6 +24,8 @@ pub struct Epic {
     description: String,
     color: String,
     status: String,
+    /// Optional programme this epic rolls up into (tenant-level).
+    programme_id: Option<Uuid>,
     position: f64,
 }
 
@@ -36,6 +38,8 @@ pub struct CreateEpic {
     color: String,
     #[serde(default = "default_status")]
     status: String,
+    #[serde(default)]
+    programme_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -45,6 +49,8 @@ pub struct UpdateEpic {
     color: String,
     status: String,
     position: f64,
+    #[serde(default)]
+    programme_id: Option<Uuid>,
 }
 
 fn default_color() -> String {
@@ -108,7 +114,8 @@ pub async fn list_epics(
     let tenant = require_space(&state, &session, space_id, "view").await?;
     let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
     let epics = sqlx::query_as::<_, Epic>(
-        "select id, tenant_id, space_id, title, description, color, status, position \
+        "select id, tenant_id, space_id, title, description, color, status, \
+                programme_id, position \
          from epics where space_id = $1 order by position, created_at",
     )
     .bind(space_id)
@@ -133,10 +140,12 @@ pub async fn create_epic(
     let tenant = require_space(&state, &session, space_id, "edit").await?;
     let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
     let epic = sqlx::query_as::<_, Epic>(
-        "insert into epics (tenant_id, space_id, title, description, color, status, position) \
-         values ($1, $2, $3, $4, $5, $6, \
+        "insert into epics \
+           (tenant_id, space_id, title, description, color, status, programme_id, position) \
+         values ($1, $2, $3, $4, $5, $6, $7, \
            (select coalesce(max(position), 0) + 1 from epics where space_id = $2)) \
-         returning id, tenant_id, space_id, title, description, color, status, position",
+         returning id, tenant_id, space_id, title, description, color, status, \
+                   programme_id, position",
     )
     .bind(tenant)
     .bind(space_id)
@@ -144,6 +153,7 @@ pub async fn create_epic(
     .bind(&req.description)
     .bind(&req.color)
     .bind(&req.status)
+    .bind(req.programme_id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -165,15 +175,17 @@ pub async fn update_epic(
     let (tenant, _space) = require_epic_space(&state, &session, epic_id, "edit").await?;
     let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
     let epic = sqlx::query_as::<_, Epic>(
-        "update epics set title = $1, description = $2, color = $3, status = $4, position = $5 \
-         where id = $6 \
-         returning id, tenant_id, space_id, title, description, color, status, position",
+        "update epics set title = $1, description = $2, color = $3, status = $4, \
+                position = $5, programme_id = $6 where id = $7 \
+         returning id, tenant_id, space_id, title, description, color, status, \
+                   programme_id, position",
     )
     .bind(&req.title)
     .bind(&req.description)
     .bind(&req.color)
     .bind(&req.status)
     .bind(req.position)
+    .bind(req.programme_id)
     .bind(epic_id)
     .fetch_one(&mut *tx)
     .await?;

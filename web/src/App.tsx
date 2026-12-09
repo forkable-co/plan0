@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { useToast } from "./toast";
 import { PageEditor } from "./editor";
 import { Board } from "./board";
+import { RoadmapView } from "./roadmap";
 import { msg, initialsOf } from "./util";
 
 type Space = components["schemas"]["Space"];
@@ -314,7 +315,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     loadSpaces();
   }
 
-  const [view, setView] = useState<"home" | "settings">("home");
+  const [view, setView] = useState<"home" | "settings" | "roadmap">("home");
   const [meName, setMeName] = useState("");
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -381,6 +382,18 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           />
         </form>
         <nav className="side-nav">
+          <button
+            className={"side-item" + (view === "roadmap" ? " active" : "")}
+            onClick={() => {
+              setSelected(null);
+              setView("roadmap");
+            }}
+          >
+            <span className="side-item-ic">
+              <Icon name="target" size={15} />
+            </span>
+            <span className="side-item-tx">Roadmap</span>
+          </button>
           <div className="side-label">Spaces</div>
           {spaces.map((s) => (
             <button
@@ -445,6 +458,20 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
               loadSpaces();
             }}
           />
+        ) : view === "roadmap" ? (
+          <>
+            <div className="topbar">
+              <span className="crumb">
+                <b>Roadmap</b>
+              </span>
+            </div>
+            <RoadmapView
+              onOpenSpace={(id) => {
+                const s = spaces.find((sp) => sp.id === id);
+                if (s) openSpace(s);
+              }}
+            />
+          </>
         ) : view === "settings" ? (
           <>
             <div className="topbar">

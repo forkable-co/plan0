@@ -410,6 +410,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/programmes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_programmes"];
+        put?: never;
+        post: operations["create_programme"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/programmes/roadmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roadmap roll-up: every programme-linked epic the caller can see (by space
+         *     view), with card totals. The frontend groups these under the programmes.
+         */
+        get: operations["roadmap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/programmes/{programme_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_programme"];
+        post?: never;
+        delete: operations["delete_programme"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/search": {
         parameters: {
             query?: never;
@@ -776,6 +828,8 @@ export interface components {
         CreateEpic: {
             color?: string;
             description?: string;
+            /** Format: uuid */
+            programme_id?: string | null;
             status?: string;
             title: string;
         };
@@ -795,6 +849,14 @@ export interface components {
         CreatePage: {
             body?: string;
             title: string;
+        };
+        CreateProgramme: {
+            color?: string;
+            description?: string;
+            ends_on?: string | null;
+            name: string;
+            starts_on?: string | null;
+            status?: string;
         };
         CreateSpace: {
             is_private?: boolean;
@@ -833,6 +895,11 @@ export interface components {
             id: string;
             /** Format: double */
             position: number;
+            /**
+             * Format: uuid
+             * @description Optional programme this epic rolls up into (tenant-level).
+             */
+            programme_id?: string | null;
             /** Format: uuid */
             space_id: string;
             status: string;
@@ -915,6 +982,37 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
             title: string;
+        };
+        Programme: {
+            color: string;
+            description: string;
+            ends_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            position: number;
+            starts_on?: string | null;
+            status: string;
+            /** Format: uuid */
+            tenant_id: string;
+        };
+        /** @description One epic in the roadmap roll-up, with its card progress and home space. */
+        RoadmapEpic: {
+            color: string;
+            /** Format: int64 */
+            done: number;
+            /** Format: uuid */
+            epic_id: string;
+            /** Format: uuid */
+            programme_id?: string | null;
+            /** Format: uuid */
+            space_id: string;
+            space_name: string;
+            status: string;
+            title: string;
+            /** Format: int64 */
+            total: number;
         };
         SearchResult: {
             /** Format: uuid */
@@ -1016,12 +1114,24 @@ export interface components {
             description: string;
             /** Format: double */
             position: number;
+            /** Format: uuid */
+            programme_id?: string | null;
             status: string;
             title: string;
         };
         UpdatePage: {
             body: string;
             title: string;
+        };
+        UpdateProgramme: {
+            color: string;
+            description: string;
+            ends_on?: string | null;
+            name: string;
+            /** Format: double */
+            position: number;
+            starts_on?: string | null;
+            status: string;
         };
         UpdateSprint: {
             ends_on?: string | null;
@@ -2328,6 +2438,191 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_programmes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Programme"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_programme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProgramme"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Programme"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    roadmap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapEpic"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_programme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Programme id */
+                programme_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProgramme"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Programme"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_programme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Programme id */
+                programme_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

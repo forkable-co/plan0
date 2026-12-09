@@ -15,6 +15,7 @@ mod invitations;
 mod members;
 mod openapi;
 mod pages;
+mod programmes;
 mod routes;
 mod search;
 mod settings;

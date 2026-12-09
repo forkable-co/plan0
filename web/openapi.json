@@ -1361,6 +1361,185 @@
         }
       }
     },
+    "/v1/programmes": {
+      "get": {
+        "tags": [
+          "programmes"
+        ],
+        "operationId": "list_programmes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Programme"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "programmes"
+        ],
+        "operationId": "create_programme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProgramme"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Programme"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/programmes/roadmap": {
+      "get": {
+        "tags": [
+          "programmes"
+        ],
+        "summary": "Roadmap roll-up: every programme-linked epic the caller can see (by space\nview), with card totals. The frontend groups these under the programmes.",
+        "operationId": "roadmap",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoadmapEpic"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/v1/programmes/{programme_id}": {
+      "put": {
+        "tags": [
+          "programmes"
+        ],
+        "operationId": "update_programme",
+        "parameters": [
+          {
+            "name": "programme_id",
+            "in": "path",
+            "description": "Programme id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProgramme"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Programme"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "programmes"
+        ],
+        "operationId": "delete_programme",
+        "parameters": [
+          {
+            "name": "programme_id",
+            "in": "path",
+            "description": "Programme id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/search": {
       "get": {
         "tags": [
@@ -2524,6 +2703,13 @@
           "description": {
             "type": "string"
           },
+          "programme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "status": {
             "type": "string"
           },
@@ -2587,6 +2773,38 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateProgramme": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
             "type": "string"
           }
         }
@@ -2714,6 +2932,14 @@
           "position": {
             "type": "number",
             "format": "double"
+          },
+          "programme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Optional programme this epic rolls up into (tenant-level)."
           },
           "space_id": {
             "type": "string",
@@ -2953,6 +3179,107 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "Programme": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "name",
+          "description",
+          "color",
+          "status",
+          "position"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number",
+            "format": "double"
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "RoadmapEpic": {
+        "type": "object",
+        "description": "One epic in the roadmap roll-up, with its card progress and home space.",
+        "required": [
+          "epic_id",
+          "title",
+          "color",
+          "status",
+          "space_id",
+          "space_name",
+          "total",
+          "done"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "epic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "space_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -3301,6 +3628,13 @@
             "type": "number",
             "format": "double"
           },
+          "programme_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "status": {
             "type": "string"
           },
@@ -3320,6 +3654,46 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateProgramme": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "color",
+          "status",
+          "position"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number",
+            "format": "double"
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
             "type": "string"
           }
         }
@@ -3394,6 +3768,10 @@
     {
       "name": "sprints",
       "description": "Sprints"
+    },
+    {
+      "name": "programmes",
+      "description": "Programmes & roadmap"
     },
     {
       "name": "comments",

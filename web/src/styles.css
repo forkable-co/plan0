@@ -822,6 +822,82 @@ li.muted:hover { background: transparent; }
 .sprint-create input:not([type]) { flex: 1; min-width: 140px; margin: 0; }
 .sprint-create input[type="date"] { margin: 0; width: auto; flex: none; color: var(--muted); }
 .sprint-create button { flex: none; }
+.epic-programme { margin: 0; width: auto; flex: none; max-width: 140px; }
+
+/* ---------- Roadmap ---------- */
+.prog-create {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.prog-create input:not([type="date"]) { flex: 1; min-width: 180px; margin: 0; }
+.prog-create input[type="date"] { margin: 0; width: auto; flex: none; color: var(--muted); }
+.prog-create button { flex: none; }
+
+.roadmap { display: flex; flex-direction: column; gap: 16px; }
+.prog-card { border-top: 3px solid var(--line-strong); }
+.prog-head { display: flex; align-items: center; gap: 10px; }
+.prog-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.prog-name {
+  flex: 1;
+  margin: 0;
+  min-width: 120px;
+  font-size: 15.5px;
+  font-weight: 650;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 4px 6px;
+}
+.prog-name:hover { border-color: var(--line); }
+.prog-name:focus { border-color: var(--accent); background: var(--surface); }
+.prog-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 2px 8px;
+  flex-wrap: wrap;
+}
+.prog-meta .sprint-dates { display: inline-flex; align-items: center; gap: 5px; }
+.prog-rollup { font-size: 12.5px; color: var(--muted); font-weight: 550; }
+
+.progress-bar {
+  display: block;
+  flex: 1;
+  height: 7px;
+  border-radius: 20px;
+  background: var(--surface-3);
+  overflow: hidden;
+  min-width: 60px;
+}
+.progress-bar.big { height: 9px; margin-bottom: 12px; }
+.progress-fill { display: block; height: 100%; border-radius: 20px; transition: width 0.3s ease; }
+
+.prog-epics { margin-top: 6px; }
+.prog-epic {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.prog-epic:hover { background: var(--surface-2); }
+.prog-epic-title { font-size: 13.5px; font-weight: 550; flex: none; min-width: 0; }
+.prog-epic-space {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface-3);
+  border-radius: 20px;
+  padding: 1px 8px;
+  flex: none;
+}
+.prog-epic .progress-bar { max-width: 220px; }
+.prog-epic-count { font-size: 12px; color: var(--muted); flex: none; min-width: 34px; text-align: right; }
+.prog-empty { padding: 8px; }
 
 /* ---------- Prose / editor ---------- */
 .prose { line-height: 1.65; }

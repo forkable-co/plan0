@@ -18,7 +18,7 @@ use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
     attachments, auth, cards, comments, epics, export, grants, groups, invitations, members, pages,
-    search, settings, spaces, sprints, templates, tokens,
+    programmes, search, settings, spaces, sprints, templates, tokens,
 };
 use utoipa::OpenApi;
 
@@ -124,6 +124,15 @@ pub fn build_router(
         .route(
             "/v1/sprints/{sprint_id}",
             put(sprints::update_sprint).delete(sprints::delete_sprint),
+        )
+        .route(
+            "/v1/programmes",
+            get(programmes::list_programmes).post(programmes::create_programme),
+        )
+        .route("/v1/programmes/roadmap", get(programmes::roadmap))
+        .route(
+            "/v1/programmes/{programme_id}",
+            put(programmes::update_programme).delete(programmes::delete_programme),
         )
         .route(
             "/v1/pages/{page_id}/comments",
@@ -520,6 +529,51 @@ mod tests {
         );
         server
             .delete(&format!("/v1/sprints/{sprint_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+
+        // Programmes + roadmap: create a programme, link a fresh epic to it with
+        // two cards (one done), and confirm the roadmap rolls the progress up.
+        let prog_resp = server
+            .post("/v1/programmes")
+            .json(&json!({ "name": "Maternal Health", "color": "rose", "status": "active" }))
+            .await;
+        prog_resp.assert_status(StatusCode::CREATED);
+        let prog_id = prog_resp.json::<Value>()["id"].as_str().unwrap().to_string();
+        let pe = server
+            .post(&format!("/v1/spaces/{space_id}/epics"))
+            .json(&json!({ "title": "Clinic rollout", "programme_id": prog_id }))
+            .await;
+        pe.assert_status(StatusCode::CREATED);
+        let pe_id = pe.json::<Value>()["id"].as_str().unwrap().to_string();
+        assert_eq!(pe.json::<Value>()["programme_id"], json!(prog_id));
+        let mut done_card = String::new();
+        for i in 0..2 {
+            let r = server
+                .post(&cards_path)
+                .json(&json!({ "title": format!("PT{i}"), "epic_id": pe_id }))
+                .await;
+            if i == 0 {
+                done_card = r.json::<Value>()["id"].as_str().unwrap().to_string();
+            }
+        }
+        server
+            .put(&format!("/v1/cards/{done_card}"))
+            .json(&json!({ "title": "PT0", "status": "done", "position": 1.0, "epic_id": pe_id }))
+            .await
+            .assert_status(StatusCode::OK);
+        let roadmap: Value = server.get("/v1/programmes/roadmap").await.json();
+        let row = roadmap
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["epic_id"] == json!(pe_id))
+            .expect("epic should appear in the roadmap");
+        assert_eq!(row["programme_id"], json!(prog_id));
+        assert_eq!(row["total"], json!(2));
+        assert_eq!(row["done"], json!(1));
+        server
+            .delete(&format!("/v1/programmes/{prog_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
 

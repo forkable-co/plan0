@@ -23,6 +23,7 @@ import { msg, initialsOf } from "./util";
 type Card = components["schemas"]["Card"];
 type Epic = components["schemas"]["Epic"];
 type Sprint = components["schemas"]["Sprint"];
+type Programme = components["schemas"]["Programme"];
 type Member = components["schemas"]["Member"];
 
 const COLUMNS: { key: string; label: string }[] = [
@@ -61,7 +62,7 @@ const SPRINT_STATUS: { key: string; label: string }[] = [
   { key: "completed", label: "Completed" },
 ];
 
-function fmtRange(a?: string | null, b?: string | null): string {
+export function fmtRange(a?: string | null, b?: string | null): string {
   const d = (s?: string | null) =>
     s ? new Date(s + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
   if (a && b) return `${d(a)} – ${d(b)}`;
@@ -100,6 +101,7 @@ export function Board({ spaceId }: { spaceId: string }) {
   const [cards, setCards] = useState<Card[]>([]);
   const [epics, setEpics] = useState<Epic[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [programmes, setProgrammes] = useState<Programme[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [title, setTitle] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export function Board({ spaceId }: { spaceId: string }) {
   useEffect(() => {
     load();
     api.GET("/v1/members").then(({ data }) => data && setMembers(data));
+    api.GET("/v1/programmes").then(({ data }) => data && setProgrammes(data));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spaceId]);
 
@@ -351,6 +354,7 @@ export function Board({ spaceId }: { spaceId: string }) {
         <EpicsManager
           spaceId={spaceId}
           epics={epics}
+          programmes={programmes}
           onChange={load}
           onClose={() => setManaging(false)}
         />
@@ -648,11 +652,13 @@ function CardDrawer({
 function EpicsManager({
   spaceId,
   epics,
+  programmes,
   onChange,
   onClose,
 }: {
   spaceId: string;
   epics: Epic[];
+  programmes: Programme[];
   onChange: () => void;
   onClose: () => void;
 }) {
@@ -685,6 +691,7 @@ function EpicsManager({
         color: next.color,
         status: next.status,
         position: next.position,
+        programme_id: next.programme_id ?? null,
       },
     });
     if (error) toast(msg(error), "error");
@@ -732,6 +739,21 @@ function EpicsManager({
                 </option>
               ))}
             </select>
+            {programmes.length > 0 && (
+              <select
+                className="epic-programme"
+                value={ep.programme_id ?? ""}
+                onChange={(e) => update(ep, { programme_id: e.target.value || null })}
+                title="Roll this epic up into a programme"
+              >
+                <option value="">No programme</option>
+                {programmes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <button className="ghost chip-x" title="Delete epic" onClick={() => remove(ep)}>
               <Icon name="trash" size={14} />
             </button>
