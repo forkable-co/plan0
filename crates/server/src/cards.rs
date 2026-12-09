@@ -25,6 +25,8 @@ pub struct Card {
     description: String,
     /// Optional epic this card is grouped under (by *what* the work is).
     epic_id: Option<Uuid>,
+    /// Optional sprint this card is placed in (by *when*); null = backlog.
+    sprint_id: Option<Uuid>,
     /// Optional member the card is assigned to.
     assignee_id: Option<Uuid>,
 }
@@ -39,6 +41,8 @@ pub struct CreateCard {
     #[serde(default)]
     epic_id: Option<Uuid>,
     #[serde(default)]
+    sprint_id: Option<Uuid>,
+    #[serde(default)]
     assignee_id: Option<Uuid>,
 }
 
@@ -51,6 +55,8 @@ pub struct UpdateCard {
     description: String,
     #[serde(default)]
     epic_id: Option<Uuid>,
+    #[serde(default)]
+    sprint_id: Option<Uuid>,
     #[serde(default)]
     assignee_id: Option<Uuid>,
 }
@@ -89,7 +95,7 @@ pub async fn list_cards(
     let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
     let cards = sqlx::query_as::<_, Card>(
         "select id, tenant_id, space_id, title, status, position, \
-                description, epic_id, assignee_id from cards \
+                description, epic_id, sprint_id, assignee_id from cards \
          where space_id = $1 order by position, created_at",
     )
     .bind(space_id)
@@ -115,11 +121,12 @@ pub async fn create_card(
     let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
     let card = sqlx::query_as::<_, Card>(
         "insert into cards \
-           (tenant_id, space_id, title, status, description, epic_id, assignee_id, position) \
-         values ($1, $2, $3, $4, $5, $6, $7, \
+           (tenant_id, space_id, title, status, description, epic_id, sprint_id, \
+            assignee_id, position) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8, \
            (select coalesce(max(position), 0) + 1 from cards where space_id = $2)) \
          returning id, tenant_id, space_id, title, status, position, \
-                   description, epic_id, assignee_id",
+                   description, epic_id, sprint_id, assignee_id",
     )
     .bind(tenant)
     .bind(space_id)
@@ -127,6 +134,7 @@ pub async fn create_card(
     .bind(&req.status)
     .bind(&req.description)
     .bind(req.epic_id)
+    .bind(req.sprint_id)
     .bind(req.assignee_id)
     .fetch_one(&mut *tx)
     .await?;
@@ -162,15 +170,17 @@ pub async fn update_card(
     }
     let card = sqlx::query_as::<_, Card>(
         "update cards set title = $1, status = $2, position = $3, \
-                description = $4, epic_id = $5, assignee_id = $6 where id = $7 \
+                description = $4, epic_id = $5, sprint_id = $6, assignee_id = $7 \
+         where id = $8 \
          returning id, tenant_id, space_id, title, status, position, \
-                   description, epic_id, assignee_id",
+                   description, epic_id, sprint_id, assignee_id",
     )
     .bind(&req.title)
     .bind(&req.status)
     .bind(req.position)
     .bind(&req.description)
     .bind(req.epic_id)
+    .bind(req.sprint_id)
     .bind(req.assignee_id)
     .bind(card_id)
     .fetch_one(&mut *tx)

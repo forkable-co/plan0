@@ -22,6 +22,7 @@ import { msg, initialsOf } from "./util";
 
 type Card = components["schemas"]["Card"];
 type Epic = components["schemas"]["Epic"];
+type Sprint = components["schemas"]["Sprint"];
 type Member = components["schemas"]["Member"];
 
 const COLUMNS: { key: string; label: string }[] = [
@@ -54,6 +55,21 @@ const EPIC_STATUS: { key: string; label: string }[] = [
   { key: "done", label: "Done" },
 ];
 
+const SPRINT_STATUS: { key: string; label: string }[] = [
+  { key: "upcoming", label: "Upcoming" },
+  { key: "active", label: "Active" },
+  { key: "completed", label: "Completed" },
+];
+
+function fmtRange(a?: string | null, b?: string | null): string {
+  const d = (s?: string | null) =>
+    s ? new Date(s + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  if (a && b) return `${d(a)} – ${d(b)}`;
+  if (a) return `from ${d(a)}`;
+  if (b) return `until ${d(b)}`;
+  return "no dates";
+}
+
 // ---------------------------------------------------------------------------
 
 function Avatar({ name }: { name: string }) {
@@ -83,13 +99,17 @@ export function Board({ spaceId }: { spaceId: string }) {
   const toast = useToast();
   const [cards, setCards] = useState<Card[]>([]);
   const [epics, setEpics] = useState<Epic[]>([]);
+  const [sprints, setSprints] = useState<Sprint[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [title, setTitle] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
   const [filterEpic, setFilterEpic] = useState<string>("all"); // all | none | <epicId>
+  const [sprintFilter, setSprintFilter] = useState<string>("all"); // all | backlog | <sprintId>
+  const [sprintPicked, setSprintPicked] = useState(false);
   const [grouped, setGrouped] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [managingSprints, setManagingSprints] = useState(false);
   const [openCard, setOpenCard] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -97,19 +117,34 @@ export function Board({ spaceId }: { spaceId: string }) {
   );
 
   async function load() {
-    const [c, e] = await Promise.all([
+    const [c, e, s] = await Promise.all([
       api.GET("/v1/spaces/{space_id}/cards", { params: { path: { space_id: spaceId } } }),
       api.GET("/v1/spaces/{space_id}/epics", { params: { path: { space_id: spaceId } } }),
+      api.GET("/v1/spaces/{space_id}/sprints", { params: { path: { space_id: spaceId } } }),
     ]);
     if (c.data) setCards(c.data);
     else setErr(msg(c.error));
     if (e.data) setEpics(e.data);
+    if (s.data) setSprints(s.data);
   }
   useEffect(() => {
     load();
     api.GET("/v1/members").then(({ data }) => data && setMembers(data));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spaceId]);
+
+  // Default the sprint view to the active sprint (once), if there is one.
+  const activeSprint = useMemo(
+    () => sprints.find((s) => s.status === "active"),
+    [sprints],
+  );
+  useEffect(() => {
+    if (!sprintPicked && activeSprint) setSprintFilter(activeSprint.id);
+  }, [activeSprint, sprintPicked]);
+  const pickSprint = (v: string) => {
+    setSprintPicked(true);
+    setSprintFilter(v);
+  };
 
   const epicById = useMemo(() => {
     const m = new Map<string, Epic>();
@@ -123,9 +158,11 @@ export function Board({ spaceId }: { spaceId: string }) {
     e.preventDefault();
     if (!title.trim()) return;
     const epic_id = filterEpic !== "all" && filterEpic !== "none" ? filterEpic : undefined;
+    const sprint_id =
+      sprintFilter !== "all" && sprintFilter !== "backlog" ? sprintFilter : undefined;
     const { error } = await api.POST("/v1/spaces/{space_id}/cards", {
       params: { path: { space_id: spaceId } },
-      body: { title, epic_id },
+      body: { title, epic_id, sprint_id },
     });
     if (error) setErr(msg(error));
     else {
@@ -146,6 +183,7 @@ export function Board({ spaceId }: { spaceId: string }) {
         position: next.position,
         description: next.description,
         epic_id: next.epic_id ?? null,
+        sprint_id: next.sprint_id ?? null,
         assignee_id: next.assignee_id ?? null,
       },
     });
@@ -191,11 +229,24 @@ export function Board({ spaceId }: { spaceId: string }) {
     }
   }
 
+  const bySprint = useMemo(() => {
+    if (sprintFilter === "all") return cards;
+    if (sprintFilter === "backlog") return cards.filter((c) => !c.sprint_id);
+    return cards.filter((c) => c.sprint_id === sprintFilter);
+  }, [cards, sprintFilter]);
+
   const visible = useMemo(() => {
-    if (filterEpic === "all") return cards;
-    if (filterEpic === "none") return cards.filter((c) => !c.epic_id);
-    return cards.filter((c) => c.epic_id === filterEpic);
-  }, [cards, filterEpic]);
+    if (filterEpic === "all") return bySprint;
+    if (filterEpic === "none") return bySprint.filter((c) => !c.epic_id);
+    return bySprint.filter((c) => c.epic_id === filterEpic);
+  }, [bySprint, filterEpic]);
+
+  const sprintProgress = useMemo(() => {
+    if (sprintFilter === "all" || sprintFilter === "backlog") return null;
+    const total = bySprint.length;
+    const done = bySprint.filter((c) => c.status === "done").length;
+    return { done, total };
+  }, [bySprint, sprintFilter]);
 
   const cardView = (c: Card) => (
     <CardChip
@@ -236,6 +287,24 @@ export function Board({ spaceId }: { spaceId: string }) {
         </form>
         <div className="board-tools">
           <label className="field-inline">
+            <Icon name="calendar" size={14} />
+            <select value={sprintFilter} onChange={(e) => pickSprint(e.target.value)}>
+              <option value="all">All work</option>
+              <option value="backlog">Backlog</option>
+              {sprints.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.status === "active" ? " (active)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sprintProgress && (
+            <span className="sprint-progress" title="Cards done in this sprint">
+              {sprintProgress.done}/{sprintProgress.total} done
+            </span>
+          )}
+          <label className="field-inline">
             <Icon name="layout" size={14} />
             <select value={filterEpic} onChange={(e) => setFilterEpic(e.target.value)}>
               <option value="all">All epics</option>
@@ -255,7 +324,24 @@ export function Board({ spaceId }: { spaceId: string }) {
           >
             <Icon name="grid" size={14} /> Swimlanes
           </button>
-          <button type="button" className="ghost" onClick={() => setManaging((m) => !m)}>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              setManagingSprints((m) => !m);
+              setManaging(false);
+            }}
+          >
+            <Icon name="calendar" size={14} /> Sprints
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              setManaging((m) => !m);
+              setManagingSprints(false);
+            }}
+          >
             <Icon name="layout" size={14} /> Epics
           </button>
         </div>
@@ -267,6 +353,14 @@ export function Board({ spaceId }: { spaceId: string }) {
           epics={epics}
           onChange={load}
           onClose={() => setManaging(false)}
+        />
+      )}
+      {managingSprints && (
+        <SprintsManager
+          spaceId={spaceId}
+          sprints={sprints}
+          onChange={load}
+          onClose={() => setManagingSprints(false)}
         />
       )}
 
@@ -331,6 +425,7 @@ export function Board({ spaceId }: { spaceId: string }) {
         <CardDrawer
           card={open}
           epics={epics}
+          sprints={sprints}
           members={members}
           onPatch={(patch) => patchCard(open, patch)}
           onDelete={() => delCard(open.id)}
@@ -421,6 +516,7 @@ function CardChip({
 function CardDrawer({
   card,
   epics,
+  sprints,
   members,
   onPatch,
   onDelete,
@@ -428,6 +524,7 @@ function CardDrawer({
 }: {
   card: Card;
   epics: Epic[];
+  sprints: Sprint[];
   members: Member[];
   onPatch: (patch: Partial<Card>) => void;
   onDelete: () => void;
@@ -476,6 +573,20 @@ function CardDrawer({
               {epics.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="drawer-field">
+            <span className="df-label">Sprint</span>
+            <select
+              value={card.sprint_id ?? ""}
+              onChange={(e) => onPatch({ sprint_id: e.target.value || null })}
+            >
+              <option value="">Backlog</option>
+              {sprints.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
                 </option>
               ))}
             </select>
@@ -638,6 +749,137 @@ function EpicsManager({
         />
         <button type="submit">
           <Icon name="plus" size={14} /> Add epic
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function SprintsManager({
+  spaceId,
+  sprints,
+  onChange,
+  onClose,
+}: {
+  spaceId: string;
+  sprints: Sprint[];
+  onChange: () => void;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [starts, setStarts] = useState("");
+  const [ends, setEnds] = useState("");
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const { error } = await api.POST("/v1/spaces/{space_id}/sprints", {
+      params: { path: { space_id: spaceId } },
+      body: {
+        name,
+        starts_on: starts || null,
+        ends_on: ends || null,
+      },
+    });
+    if (error) toast(msg(error), "error");
+    else {
+      setName("");
+      setStarts("");
+      setEnds("");
+      onChange();
+      toast("Sprint created");
+    }
+  }
+
+  async function update(sp: Sprint, patch: Partial<Sprint>) {
+    const next = { ...sp, ...patch };
+    const { error } = await api.PUT("/v1/sprints/{sprint_id}", {
+      params: { path: { sprint_id: sp.id } },
+      body: {
+        name: next.name,
+        goal: next.goal,
+        status: next.status,
+        starts_on: next.starts_on ?? null,
+        ends_on: next.ends_on ?? null,
+        position: next.position,
+      },
+    });
+    if (error) toast(msg(error), "error");
+    else onChange();
+  }
+
+  async function remove(sp: Sprint) {
+    await api.DELETE("/v1/sprints/{sprint_id}", {
+      params: { path: { sprint_id: sp.id } },
+    });
+    onChange();
+    toast("Sprint deleted");
+  }
+
+  return (
+    <div className="epics-manager card">
+      <div className="em-head">
+        <h3>
+          <Icon name="calendar" size={15} /> Sprints
+        </h3>
+        <button className="btn-icon" onClick={onClose} title="Close">
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+
+      <ul className="epic-list">
+        {sprints.map((sp) => (
+          <li key={sp.id} className="sprint-row">
+            <input
+              className="epic-name"
+              defaultValue={sp.name}
+              onBlur={(e) =>
+                e.target.value.trim() &&
+                e.target.value !== sp.name &&
+                update(sp, { name: e.target.value })
+              }
+            />
+            <span className="sprint-dates">{fmtRange(sp.starts_on, sp.ends_on)}</span>
+            <select
+              className="epic-status"
+              value={sp.status}
+              onChange={(e) => update(sp, { status: e.target.value })}
+            >
+              {SPRINT_STATUS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <button className="ghost chip-x" title="Delete sprint" onClick={() => remove(sp)}>
+              <Icon name="trash" size={14} />
+            </button>
+          </li>
+        ))}
+        {sprints.length === 0 && <li className="faint">No sprints yet — this space runs as plain kanban.</li>}
+      </ul>
+
+      <form onSubmit={create} className="sprint-create">
+        <input
+          placeholder="New sprint name…"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <input
+          type="date"
+          value={starts}
+          onChange={(e) => setStarts(e.target.value)}
+          title="Start date"
+        />
+        <input
+          type="date"
+          value={ends}
+          onChange={(e) => setEnds(e.target.value)}
+          title="End date"
+        />
+        <button type="submit">
+          <Icon name="plus" size={14} /> Add sprint
         </button>
       </form>
     </div>

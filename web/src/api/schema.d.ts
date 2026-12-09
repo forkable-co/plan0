@@ -613,6 +613,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{space_id}/sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_sprints"];
+        put?: never;
+        post: operations["create_sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sprints/{sprint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_sprint"];
+        post?: never;
+        delete: operations["delete_sprint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tokens": {
         parameters: {
             query?: never;
@@ -705,6 +737,11 @@ export interface components {
             position: number;
             /** Format: uuid */
             space_id: string;
+            /**
+             * Format: uuid
+             * @description Optional sprint this card is placed in (by *when*); null = backlog.
+             */
+            sprint_id?: string | null;
             status: string;
             /** Format: uuid */
             tenant_id: string;
@@ -728,6 +765,8 @@ export interface components {
             description?: string;
             /** Format: uuid */
             epic_id?: string | null;
+            /** Format: uuid */
+            sprint_id?: string | null;
             status?: string;
             title: string;
         };
@@ -761,6 +800,13 @@ export interface components {
             is_private?: boolean;
             name: string;
             slug: string;
+        };
+        CreateSprint: {
+            ends_on?: string | null;
+            goal?: string;
+            name: string;
+            starts_on?: string | null;
+            status?: string;
         };
         CreateToken: {
             /**
@@ -898,6 +944,23 @@ export interface components {
         SpacePrivacy: {
             is_private: boolean;
         };
+        Sprint: {
+            /** @description ISO date (YYYY-MM-DD), or null. */
+            ends_on?: string | null;
+            goal: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            position: number;
+            /** Format: uuid */
+            space_id: string;
+            /** @description ISO date (YYYY-MM-DD), or null. */
+            starts_on?: string | null;
+            status: string;
+            /** Format: uuid */
+            tenant_id: string;
+        };
         TemplateInfo: {
             description: string;
             is_private: boolean;
@@ -937,6 +1000,8 @@ export interface components {
             epic_id?: string | null;
             /** Format: double */
             position: number;
+            /** Format: uuid */
+            sprint_id?: string | null;
             status: string;
             title: string;
         };
@@ -957,6 +1022,15 @@ export interface components {
         UpdatePage: {
             body: string;
             title: string;
+        };
+        UpdateSprint: {
+            ends_on?: string | null;
+            goal: string;
+            name: string;
+            /** Format: double */
+            position: number;
+            starts_on?: string | null;
+            status: string;
         };
     };
     responses: never;
@@ -2809,6 +2883,172 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Space"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_sprints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_sprint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSprint"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_sprint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sprint id */
+                sprint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSprint"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_sprint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sprint id */
+                sprint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

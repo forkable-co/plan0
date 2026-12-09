@@ -804,6 +804,25 @@ li.muted:hover { background: transparent; }
 }
 .color-dot.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--surface) inset; }
 
+/* Sprint controls */
+.sprint-progress {
+  font-size: 12px;
+  color: var(--accent-ink);
+  background: var(--accent-weak);
+  border-radius: 20px;
+  padding: 4px 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sprint-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; }
+.sprint-row:hover { background: transparent; }
+.sprint-dates { font-size: 12px; color: var(--muted); min-width: 110px; white-space: nowrap; }
+.sprint-create { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.sprint-create input[type="text"],
+.sprint-create input:not([type]) { flex: 1; min-width: 140px; margin: 0; }
+.sprint-create input[type="date"] { margin: 0; width: auto; flex: none; color: var(--muted); }
+.sprint-create button { flex: none; }
+
 /* ---------- Prose / editor ---------- */
 .prose { line-height: 1.65; }
 .prose h1 { font-size: 20px; margin: 18px 0 8px; }

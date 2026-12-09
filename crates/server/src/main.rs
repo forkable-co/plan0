@@ -19,6 +19,7 @@ mod routes;
 mod search;
 mod settings;
 mod spaces;
+mod sprints;
 mod storage;
 mod templates;
 mod tokens;

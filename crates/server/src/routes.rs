@@ -18,7 +18,7 @@ use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
     attachments, auth, cards, comments, epics, export, grants, groups, invitations, members, pages,
-    search, settings, spaces, templates, tokens,
+    search, settings, spaces, sprints, templates, tokens,
 };
 use utoipa::OpenApi;
 
@@ -116,6 +116,14 @@ pub fn build_router(
         .route(
             "/v1/epics/{epic_id}",
             put(epics::update_epic).delete(epics::delete_epic),
+        )
+        .route(
+            "/v1/spaces/{space_id}/sprints",
+            get(sprints::list_sprints).post(sprints::create_sprint),
+        )
+        .route(
+            "/v1/sprints/{sprint_id}",
+            put(sprints::update_sprint).delete(sprints::delete_sprint),
         )
         .route(
             "/v1/pages/{page_id}/comments",
@@ -481,6 +489,37 @@ mod tests {
         );
         server
             .delete(&format!("/v1/epics/{epic_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+
+        // Sprints: create one with dates, put a card in it, list it, delete it.
+        let sprint_resp = server
+            .post(&format!("/v1/spaces/{space_id}/sprints"))
+            .json(&json!({
+                "name": "Sprint 1", "status": "active",
+                "starts_on": "2026-12-10", "ends_on": "2026-12-24"
+            }))
+            .await;
+        sprint_resp.assert_status(StatusCode::CREATED);
+        let sprint: Value = sprint_resp.json();
+        let sprint_id = sprint["id"].as_str().unwrap().to_string();
+        assert_eq!(sprint["starts_on"], json!("2026-12-10"));
+        let scard = server
+            .post(&cards_path)
+            .json(&json!({ "title": "Sprint task", "sprint_id": sprint_id }))
+            .await;
+        scard.assert_status(StatusCode::CREATED);
+        assert_eq!(scard.json::<Value>()["sprint_id"], json!(sprint_id));
+        let sprints: Value = server
+            .get(&format!("/v1/spaces/{space_id}/sprints"))
+            .await
+            .json();
+        assert!(
+            sprints.as_array().unwrap().iter().any(|s| s["id"] == json!(sprint_id)),
+            "created sprint should be listed"
+        );
+        server
+            .delete(&format!("/v1/sprints/{sprint_id}"))
             .await
             .assert_status(StatusCode::NO_CONTENT);
 
