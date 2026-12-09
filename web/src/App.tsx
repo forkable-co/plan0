@@ -12,6 +12,8 @@ import {
 } from "@dnd-kit/core";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
+import { Icon } from "./icons";
+import { useToast } from "./toast";
 
 type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
@@ -81,7 +83,10 @@ function AuthShell({ children }: { children: ReactNode }) {
     <div className="auth-screen">
       <div className="auth-box">
         <div className="auth-brand">
-          <span className="brand-mark">◆</span> plan0
+          <span className="brand-mark">
+            <Icon name="branch" size={17} />
+          </span>{" "}
+          plan0
         </div>
         {children}
       </div>
@@ -247,6 +252,7 @@ function AuthScreen({ onAuthed }: { onAuthed: (a: Auth) => void }) {
 }
 
 function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
+  const toast = useToast();
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [selected, setSelected] = useState<Space | null>(null);
@@ -272,10 +278,15 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
       params: { path: { key } },
       body: {},
     });
-    if (error) setErr(msg(error));
-    else {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else {
       await loadSpaces();
-      if (data) setSelected(data);
+      if (data) {
+        setSelected(data);
+        toast(`Created “${data.name}”`);
+      }
     }
   }
 
@@ -285,8 +296,11 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     const { error } = await api.POST("/v1/spaces", {
       body: { slug, name, is_private: false },
     });
-    if (error) setErr(msg(error));
-    else {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else {
+      toast(`Created “${name}”`);
       setSlug("");
       setName("");
       loadSpaces();
@@ -294,9 +308,11 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
   }
 
   async function deleteSpace(id: string) {
+    const gone = spaces.find((s) => s.id === id);
     await api.DELETE("/v1/spaces/{space_id}", {
       params: { path: { space_id: id } },
     });
+    if (gone) toast(`Deleted “${gone.name}”`, "info");
     loadSpaces();
   }
 
@@ -343,9 +359,15 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     <div className="app">
       <aside className="sidebar">
         <div className="side-brand">
-          <span className="brand-mark">◆</span> plan0
+          <span className="brand-mark">
+            <Icon name="branch" size={17} />
+          </span>{" "}
+          plan0
         </div>
         <form className="side-search" onSubmit={doSearch}>
+          <span className="srch-ic">
+            <Icon name="search" size={15} />
+          </span>
           <input
             placeholder="Search pages…"
             value={q}
@@ -360,7 +382,9 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
               className={"side-item" + (selected?.id === s.id ? " active" : "")}
               onClick={() => openSpace(s)}
             >
-              <span className="side-item-ic">{s.is_private ? "🔒" : "#"}</span>
+              <span className="side-item-ic">
+                <Icon name={s.is_private ? "lock" : "hash"} size={15} />
+              </span>
               <span className="side-item-tx">{s.name}</span>
             </button>
           ))}
@@ -372,7 +396,9 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
               setView("home");
             }}
           >
-            <span className="side-item-ic">＋</span>
+            <span className="side-item-ic">
+              <Icon name="plus" size={15} />
+            </span>
             <span className="side-item-tx">New space</span>
           </button>
         </nav>
@@ -384,7 +410,9 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
               setView("settings");
             }}
           >
-            <span className="side-item-ic">⚙</span>
+            <span className="side-item-ic">
+              <Icon name="settings" size={15} />
+            </span>
             <span className="side-item-tx">Settings</span>
           </button>
           <div className="side-user">
@@ -396,7 +424,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
               </div>
             </div>
             <button className="btn-icon" title="Log out" onClick={logout}>
-              ⎋
+              <Icon name="logout" size={16} />
             </button>
           </div>
         </div>
@@ -500,7 +528,15 @@ function SpacesHome({
           <h1>Spaces</h1>
           <div className="head-actions">
             <button onClick={() => setCreating((c) => !c)}>
-              {creating ? "Close" : "＋ New space"}
+              {creating ? (
+                <>
+                  <Icon name="close" size={15} /> Close
+                </>
+              ) : (
+                <>
+                  <Icon name="plus" size={15} /> New space
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -520,7 +556,12 @@ function SpacesHome({
             <ul>
               {results.map((r) => (
                 <li key={r.page_id} onClick={() => onOpenResult(r)}>
-                  <span>📄 {r.title}</span>
+                  <span>
+                    <span className="list-ic">
+                      <Icon name="file" size={15} />
+                    </span>
+                    {r.title}
+                  </span>
                   <span className="muted">
                     in {spaces.find((s) => s.id === r.space_id)?.name ?? "a space"}
                   </span>
@@ -546,7 +587,9 @@ function SpacesHome({
                     className="tpl"
                     onClick={() => onTemplate(t.key)}
                   >
-                    <span className="tpl-ic">{t.is_private ? "🔒" : "📋"}</span>
+                    <span className="tpl-ic">
+                      <Icon name={t.is_private ? "lock" : "clipboard"} size={17} />
+                    </span>
                     <span>
                       <span className="tpl-name">{t.name}</span>
                       <div className="tpl-desc">{t.description}</div>
@@ -589,7 +632,9 @@ function SpacesHome({
           {spaces.map((s) => (
             <div key={s.id} className="space-card" onClick={() => onOpen(s)}>
               <div className="sc-top">
-                <span className="sc-ic">{s.is_private ? "🔒" : "#"}</span>
+                <span className="sc-ic">
+                  <Icon name={s.is_private ? "lock" : "hash"} size={17} />
+                </span>
                 <button
                   className="chip-x sc-del"
                   title="Delete space"
@@ -598,7 +643,7 @@ function SpacesHome({
                     onDelete(s.id);
                   }}
                 >
-                  ×
+                  <Icon name="trash" size={15} />
                 </button>
               </div>
               <div>
@@ -608,20 +653,22 @@ function SpacesHome({
             </div>
           ))}
           <button className="space-card add" onClick={() => setCreating(true)}>
-            ＋ New space
+            <Icon name="plus" size={16} /> New space
           </button>
         </div>
       ) : (
         !creating && (
           <div className="empty">
-            <div className="em-ic">🗂️</div>
+            <div className="em-ic">
+              <Icon name="grid" size={22} />
+            </div>
             <div className="em-title">No spaces yet</div>
             <div className="em-sub">
               Create your first space to start a board and shared docs.
             </div>
             <div style={{ marginTop: 14 }}>
               <button onClick={() => setCreating(true)}>
-                Create your first space
+                <Icon name="plus" size={15} /> Create your first space
               </button>
             </div>
           </div>
@@ -632,6 +679,7 @@ function SpacesHome({
 }
 
 function MembersPanel() {
+  const toast = useToast();
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invitation[]>([]);
   const [email, setEmail] = useState("");
@@ -659,9 +707,12 @@ function MembersPanel() {
     const { error } = await api.POST("/v1/invitations", {
       body: { email: inviteEmail, role: inviteRole },
     });
-    if (error) setErr(msg(error));
-    else {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else {
       setNote(`Invitation sent to ${inviteEmail}.`);
+      toast(`Invitation sent to ${inviteEmail}`);
       setInviteEmail("");
       load();
     }
@@ -678,8 +729,11 @@ function MembersPanel() {
     e.preventDefault();
     setErr(null);
     const { error } = await api.POST("/v1/members", { body: { email, role } });
-    if (error) setErr(msg(error));
-    else {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else {
+      toast(`Added ${email}`);
       setEmail("");
       load();
     }
@@ -694,7 +748,12 @@ function MembersPanel() {
 
   return (
     <div className="card">
-      <h2>Members</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="users" size={16} />
+        </span>
+        Members
+      </h2>
       <ul>
         {members.map((m) => (
           <li key={m.user_id} style={{ cursor: "default" }}>
@@ -728,7 +787,12 @@ function MembersPanel() {
         <button type="submit">Add</button>
       </form>
 
-      <h2>Invitations</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="mail" size={16} />
+        </span>
+        Invitations
+      </h2>
       <p className="muted">
         Invite someone who doesn't have an account yet — they'll get an email
         with a link to join.
@@ -783,6 +847,7 @@ function MembersPanel() {
 }
 
 function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
+  const toast = useToast();
   const [pages, setPages] = useState<Page[]>([]);
   const [selected, setSelected] = useState<Page | null>(null);
   const [title, setTitle] = useState("");
@@ -796,7 +861,10 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
       body: { is_private: !isPrivate },
     });
     if (error) setErr(msg(error));
-    else if (data) setIsPrivate(data.is_private);
+    else if (data) {
+      setIsPrivate(data.is_private);
+      toast(data.is_private ? "Space is now restricted" : "Space is now open");
+    }
   }
 
   async function loadPages() {
@@ -818,11 +886,16 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
       params: { path: { space_id: space.id } },
       body: { title, body: "" },
     });
-    if (error) setErr(msg(error));
-    else {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else {
       setTitle("");
       await loadPages();
-      if (data) setSelected(data);
+      if (data) {
+        toast(`Created “${data.title}”`);
+        setSelected(data);
+      }
     }
   }
 
@@ -843,27 +916,29 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
     <>
       <div className="topbar">
         <button className="btn-icon" onClick={onBack} title="Back to spaces">
-          ←
+          <Icon name="back" size={16} />
         </button>
         <span className="crumb">
           <span style={{ cursor: "pointer" }} onClick={onBack}>
             Spaces
-          </span>{" "}
-          / <b>{space.name}</b>
+          </span>
+          <span className="sep">
+            <Icon name="chevronRight" size={14} />
+          </span>
+          <b>{space.name}</b>
         </span>
       </div>
       <div className="content wide">
         <div className="page-head">
           <div className="title-row">
-            <h1>
-              {isPrivate && <span title="Restricted">🔒</span>}
-              {space.name}
-            </h1>
+            <h1>{space.name}</h1>
             <span className={"badge" + (isPrivate ? " lock" : "")}>
-              {isPrivate ? "🔒 Restricted" : "Open"}
+              <Icon name={isPrivate ? "lock" : "globe"} size={12} />
+              {isPrivate ? "Restricted" : "Open"}
             </span>
             <div className="head-actions">
               <button className="ghost" onClick={togglePrivacy}>
+                <Icon name={isPrivate ? "unlock" : "lock"} size={15} />
                 {isPrivate ? "Make open" : "Make restricted"}
               </button>
             </div>
@@ -891,7 +966,15 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
                 className="ghost"
                 onClick={() => setAddingPage((v) => !v)}
               >
-                {addingPage ? "Close" : "＋ New page"}
+                {addingPage ? (
+                  <>
+                    <Icon name="close" size={15} /> Close
+                  </>
+                ) : (
+                  <>
+                    <Icon name="plus" size={15} /> New page
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -918,9 +1001,12 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
                 {pages.map((p) => (
                   <li key={p.id} onClick={() => setSelected(p)}>
                     <span>
-                      {p.is_private && <span title="Private page">🔒 </span>}
-                      📄 {p.title}
+                      <span className="list-ic">
+                        <Icon name={p.is_private ? "lock" : "file"} size={15} />
+                      </span>
+                      {p.title}
                     </span>
+                    <Icon name="chevronRight" size={15} className="row-go" />
                   </li>
                 ))}
               </ul>
@@ -928,14 +1014,16 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
           ) : (
             !addingPage && (
               <div className="empty">
-                <div className="em-ic">📄</div>
+                <div className="em-ic">
+                  <Icon name="file" size={22} />
+                </div>
                 <div className="em-title">No pages yet</div>
                 <div className="em-sub">
                   Pages are shared documents — notes, plans, proposals.
                 </div>
                 <div style={{ marginTop: 14 }}>
                   <button onClick={() => setAddingPage(true)}>
-                    Create a page
+                    <Icon name="plus" size={15} /> Create a page
                   </button>
                 </div>
               </div>
@@ -960,6 +1048,7 @@ function PageDetail({
   onBack: () => void;
   onUpdated: (p: Page) => void;
 }) {
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -976,6 +1065,7 @@ function PageDetail({
     if (data) {
       onUpdated(data);
       setEditing(false);
+      toast("Page saved");
     }
   }
 
@@ -983,6 +1073,7 @@ function PageDetail({
     await api.DELETE("/v1/pages/{page_id}", {
       params: { path: { page_id: page.id } },
     });
+    toast(`Deleted “${page.title}”`, "info");
     onBack();
   }
 
@@ -993,38 +1084,49 @@ function PageDetail({
       body: { is_private: !page.is_private },
     });
     if (error) setErr(msg(error));
-    else if (data) onUpdated(data);
+    else if (data) {
+      onUpdated(data);
+      toast(data.is_private ? "Page is now private" : "Page is now public");
+    }
   }
 
   return (
     <>
       <div className="topbar">
         <button className="btn-icon" onClick={onBack} title="Back to pages">
-          ←
+          <Icon name="back" size={16} />
         </button>
         <span className="crumb">
           <span style={{ cursor: "pointer" }} onClick={onBack}>
             Pages
-          </span>{" "}
-          / <b>{page.title}</b>
+          </span>
+          <span className="sep">
+            <Icon name="chevronRight" size={14} />
+          </span>
+          <b>{page.title}</b>
         </span>
       </div>
       <div className="content">
         <div className="page-head">
           <div className="title-row">
-            <h1>
-              {page.is_private && <span title="Private page">🔒</span>}
-              {page.title}
-            </h1>
-            {page.is_private && <span className="badge lock">🔒 Private</span>}
+            <h1>{page.title}</h1>
+            {page.is_private && (
+              <span className="badge lock">
+                <Icon name="lock" size={12} />
+                Private
+              </span>
+            )}
             {!editing && (
               <div className="head-actions">
-                <button onClick={() => setEditing(true)}>Edit</button>
+                <button onClick={() => setEditing(true)}>
+                  <Icon name="edit" size={15} /> Edit
+                </button>
                 <button className="ghost" onClick={togglePrivacy}>
+                  <Icon name={page.is_private ? "unlock" : "lock"} size={15} />
                   {page.is_private ? "Make public" : "Make private"}
                 </button>
                 <button className="ghost" onClick={del}>
-                  Delete
+                  <Icon name="trash" size={15} /> Delete
                 </button>
               </div>
             )}
@@ -1101,7 +1203,7 @@ function MarkdownEditor({
             )
           }
         >
-          Save
+          <Icon name="check" size={15} /> Save
         </button>
         <button className="ghost" onClick={onCancel}>
           Cancel
@@ -1191,7 +1293,12 @@ function SharePanel({
 
   return (
     <div className="card">
-      <h2>Share</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="share" size={16} />
+        </span>
+        Share
+      </h2>
       <ul>
         {shareable.map((g, i) => (
           <li key={i} style={{ cursor: "default" }}>
@@ -1322,7 +1429,9 @@ function Board({ spaceId }: { spaceId: string }) {
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
-        <button type="submit">Add</button>
+        <button type="submit">
+          <Icon name="plus" size={15} /> Add
+        </button>
       </form>
       <DndContext onDragEnd={onDragEnd}>
         <div className="board">
@@ -1389,16 +1498,18 @@ function CardChip({ card, onDelete }: { card: Card; onDelete: () => void }) {
       <span>{card.title}</span>
       <button
         className="ghost chip-x"
+        title="Delete card"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={onDelete}
       >
-        ×
+        <Icon name="close" size={14} />
       </button>
     </div>
   );
 }
 
 function TokensPanel() {
+  const toast = useToast();
   const [tokens, setTokens] = useState<TokenInfo[]>([]);
   const [name, setName] = useState("");
   const [fresh, setFresh] = useState<string | null>(null);
@@ -1417,9 +1528,12 @@ function TokensPanel() {
     setErr(null);
     if (!name.trim()) return;
     const { data, error } = await api.POST("/v1/tokens", { body: { name } });
-    if (error) setErr(msg(error));
-    else if (data) {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else if (data) {
       setFresh(data.token);
+      toast(`Token “${name}” created`);
       setName("");
       load();
     }
@@ -1429,12 +1543,18 @@ function TokensPanel() {
     await api.DELETE("/v1/tokens/{token_id}", {
       params: { path: { token_id: id } },
     });
+    toast("Token revoked", "info");
     load();
   }
 
   return (
     <div className="card">
-      <h2>API tokens</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="key" size={16} />
+        </span>
+        API tokens
+      </h2>
       <p className="muted">
         Personal tokens for scripts and integrations. Send as{" "}
         <code>Authorization: Bearer &lt;token&gt;</code>. They act as you, with
@@ -1444,6 +1564,14 @@ function TokensPanel() {
         <div className="token-reveal">
           <strong>Copy your new token now — it won't be shown again:</strong>
           <pre>{fresh}</pre>
+          <button
+            onClick={() => {
+              navigator.clipboard?.writeText(fresh);
+              toast("Token copied to clipboard");
+            }}
+          >
+            <Icon name="clipboard" size={15} /> Copy
+          </button>{" "}
           <button className="ghost" onClick={() => setFresh(null)}>
             Done
           </button>
@@ -1460,8 +1588,12 @@ function TokensPanel() {
                 : " · never used"}
               {t.expires_at ? ` · expires ${t.expires_at.slice(0, 10)}` : ""}
             </span>{" "}
-            <button className="ghost chip-x" onClick={() => revoke(t.id)}>
-              revoke
+            <button
+              className="ghost chip-x"
+              title="Revoke token"
+              onClick={() => revoke(t.id)}
+            >
+              <Icon name="trash" size={15} />
             </button>
           </li>
         ))}
@@ -1480,6 +1612,7 @@ function TokensPanel() {
 }
 
 function SettingsPanel() {
+  const toast = useToast();
   const [settings, setSettings] = useState<EmailSettings | null>(null);
   const [fromName, setFromName] = useState("");
   const [replyTo, setReplyTo] = useState("");
@@ -1508,10 +1641,13 @@ function SettingsPanel() {
     const { data, error } = await api.PUT("/v1/settings/email", {
       body: { from_name: fromName || null, reply_to: replyTo || null },
     });
-    if (error) setErr(msg(error));
-    else if (data) {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else if (data) {
       setSettings(data);
       setNote("Saved.");
+      toast("Email settings saved");
     }
   }
 
@@ -1519,13 +1655,23 @@ function SettingsPanel() {
     setErr(null);
     setNote(null);
     const { data, error } = await api.POST("/v1/settings/email/test", {});
-    if (error) setErr(msg(error));
-    else if (data) setNote(`Test email sent to ${data.sent_to}.`);
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else if (data) {
+      setNote(`Test email sent to ${data.sent_to}.`);
+      toast(`Test email sent to ${data.sent_to}`);
+    }
   }
 
   return (
     <div className="card">
-      <h2>Email settings</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="mail" size={16} />
+        </span>
+        Email settings
+      </h2>
       <p className="muted">
         Sent from <code>{settings.effective_from}</code> (set by the instance
         admin). Your organisation can customise the display name and reply-to.
@@ -1552,16 +1698,17 @@ function SettingsPanel() {
       {err && <div className="err">{err}</div>}
 
       <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid var(--line)" }}>
-        <h2>Data export</h2>
+        <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="h2-ic">
+            <Icon name="download" size={16} />
+          </span>
+          Data export
+        </h2>
         <p className="muted">
           Download your organisation's content as JSON — no lock-in, ever.
         </p>
-        <a
-          className="btn ghost"
-          href="/v1/export"
-          style={{ display: "inline-block", marginTop: 4 }}
-        >
-          ⭳ Export all data (JSON)
+        <a className="btn ghost" href="/v1/export" style={{ marginTop: 4 }}>
+          <Icon name="download" size={15} /> Export all data (JSON)
         </a>
       </div>
     </div>
@@ -1627,7 +1774,12 @@ function Attachments({ pageId }: { pageId: string }) {
 
   return (
     <div className="card">
-      <h2>Attachments</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="paperclip" size={16} />
+        </span>
+        Attachments
+      </h2>
       <ul>
         {files.map((f) => (
           <li key={f.id} style={{ cursor: "default", display: "block" }}>
@@ -1635,8 +1787,12 @@ function Attachments({ pageId }: { pageId: string }) {
               {f.filename}
             </a>{" "}
             <span className="muted">({prettyBytes(f.byte_size)})</span>{" "}
-            <button className="ghost chip-x" onClick={() => del(f.id)}>
-              ×
+            <button
+              className="ghost chip-x"
+              title="Delete attachment"
+              onClick={() => del(f.id)}
+            >
+              <Icon name="close" size={14} />
             </button>
           </li>
         ))}
@@ -1689,7 +1845,12 @@ function Comments({ pageId }: { pageId: string }) {
 
   return (
     <div className="card">
-      <h2>Comments</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="message" size={16} />
+        </span>
+        Comments
+      </h2>
       <ul>
         {comments.map((c) => (
           <li key={c.id} style={{ cursor: "default", display: "block" }}>
@@ -1698,8 +1859,12 @@ function Comments({ pageId }: { pageId: string }) {
             </span>
             <div>
               {c.body}{" "}
-              <button className="ghost chip-x" onClick={() => del(c.id)}>
-                ×
+              <button
+                className="ghost chip-x"
+                title="Delete comment"
+                onClick={() => del(c.id)}
+              >
+                <Icon name="close" size={14} />
               </button>
             </div>
           </li>
@@ -1721,6 +1886,7 @@ function Comments({ pageId }: { pageId: string }) {
 }
 
 function GroupsPanel() {
+  const toast = useToast();
   const [groups, setGroups] = useState<Group[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [name, setName] = useState("");
@@ -1750,8 +1916,11 @@ function GroupsPanel() {
     e.preventDefault();
     if (!name.trim()) return;
     const { error } = await api.POST("/v1/groups", { body: { name } });
-    if (error) setErr(msg(error));
-    else {
+    if (error) {
+      setErr(msg(error));
+      toast(msg(error), "error");
+    } else {
+      toast(`Created team “${name}”`);
       setName("");
       load();
     }
@@ -1783,19 +1952,30 @@ function GroupsPanel() {
 
   return (
     <div className="card">
-      <h2>Teams</h2>
+      <h2>
+        <span className="h2-ic">
+          <Icon name="users" size={16} />
+        </span>
+        Teams
+      </h2>
       <ul>
         {groups.map((g) => (
           <li key={g.id} onClick={() => loadMembers(g.id)}>
-            {g.name}
+            <span>
+              <span className="list-ic">
+                <Icon name="users" size={15} />
+              </span>
+              {g.name}
+            </span>
             <button
               className="ghost chip-x"
+              title="Delete team"
               onClick={(e) => {
                 e.stopPropagation();
                 del(g.id);
               }}
             >
-              delete
+              <Icon name="trash" size={15} />
             </button>
           </li>
         ))}
@@ -1818,8 +1998,12 @@ function GroupsPanel() {
             {groupMembers.map((m) => (
               <li key={m.user_id} style={{ cursor: "default" }}>
                 {m.email}
-                <button className="ghost chip-x" onClick={() => removeMember(m.user_id)}>
-                  ×
+                <button
+                  className="ghost chip-x"
+                  title="Remove from team"
+                  onClick={() => removeMember(m.user_id)}
+                >
+                  <Icon name="close" size={14} />
                 </button>
               </li>
             ))}
