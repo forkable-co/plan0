@@ -2553,7 +2553,9 @@
           "title",
           "status",
           "position",
-          "description"
+          "description",
+          "labels",
+          "checklist"
         ],
         "properties": {
           "assignee_id": {
@@ -2564,8 +2566,21 @@
             "format": "uuid",
             "description": "Optional member the card is assigned to."
           },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            }
+          },
           "description": {
             "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional due date (ISO YYYY-MM-DD)."
           },
           "epic_id": {
             "type": [
@@ -2578,6 +2593,12 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            }
           },
           "position": {
             "type": "number",
@@ -2603,6 +2624,21 @@
             "format": "uuid"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ChecklistItem": {
+        "type": "object",
+        "description": "One checklist item on a card.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "text": {
             "type": "string"
           }
         }
@@ -3108,6 +3144,21 @@
           }
         }
       },
+      "Label": {
+        "type": "object",
+        "description": "A coloured label on a card (Trello-style). `color` is a palette token.",
+        "required": [
+          "color"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "LoginReq": {
         "type": "object",
         "required": [
@@ -3560,8 +3611,20 @@
             ],
             "format": "uuid"
           },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            }
+          },
           "description": {
             "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "epic_id": {
             "type": [
@@ -3569,6 +3632,12 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            }
           },
           "position": {
             "type": "number",

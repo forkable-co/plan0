@@ -681,8 +681,71 @@ li.muted:hover { background: transparent; }
 .chip:hover { box-shadow: var(--shadow-md); }
 .chip:active { cursor: grabbing; }
 .chip-title { overflow-wrap: anywhere; line-height: 1.4; }
-.chip-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.chip-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .chip-spacer { flex: 1; }
+.chip-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
+
+/* Trello-style label pills */
+.label-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.label-pill.lg { font-size: 12px; padding: 3px 10px; }
+.label-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+
+/* Card face badges (due date, checklist, description) */
+.card-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+  padding: 2px 7px;
+}
+.card-badge.done { color: var(--accent-ink); background: var(--accent-weak); }
+.card-badge.due.soon { color: #8a5c0f; background: #f8efdc; }
+.card-badge.due.over { color: var(--danger); background: var(--danger-weak); }
+
+/* Label + checklist editors in the drawer */
+.label-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.label-x {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+}
+.label-x:hover { opacity: 1; }
+.label-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.label-add input { flex: 1; min-width: 140px; margin: 0; }
+.label-add button { flex: none; }
+.checklist-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.checklist-head .df-label { display: inline-flex; align-items: center; gap: 5px; }
+.checklist { margin-bottom: 10px; }
+.checklist li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 2px;
+  border: 0;
+}
+.checklist li:hover { background: transparent; }
+.checklist input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); flex: none; }
+.checklist .cl-text { flex: 1; font-size: 13.5px; }
+.checklist li.done .cl-text { color: var(--faint); text-decoration: line-through; }
 
 /* Epic chip (coloured pill) */
 .epic-chip {

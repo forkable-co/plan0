@@ -457,11 +457,20 @@ mod tests {
         card_resp.assert_status(StatusCode::CREATED);
         let card: Value = card_resp.json();
         let card_id = card["id"].as_str().unwrap().to_string();
-        server
+        let moved = server
             .put(&format!("/v1/cards/{card_id}"))
-            .json(&json!({ "title": "First task", "status": "doing", "position": 1.0 }))
-            .await
-            .assert_status(StatusCode::OK);
+            .json(&json!({
+                "title": "First task", "status": "doing", "position": 1.0,
+                "due_date": "2026-12-20",
+                "labels": [{ "text": "urgent", "color": "rose" }],
+                "checklist": [{ "text": "spec", "done": true }]
+            }))
+            .await;
+        moved.assert_status(StatusCode::OK);
+        let moved: Value = moved.json();
+        assert_eq!(moved["due_date"], json!("2026-12-20"));
+        assert_eq!(moved["labels"][0]["color"], json!("rose"));
+        assert_eq!(moved["checklist"][0]["done"], json!(true));
         let cards: Value = server.get(&cards_path).await.json();
         assert!(
             cards.as_array().unwrap().iter().any(|c| c["status"] == json!("doing")),

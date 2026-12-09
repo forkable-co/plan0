@@ -14,6 +14,22 @@ use crate::auth::require_user;
 use crate::authz::{ObjType, ObjectRef};
 use crate::error::AppError;
 
+/// A coloured label on a card (Trello-style). `color` is a palette token.
+#[derive(Serialize, Deserialize, ToSchema, Clone)]
+pub struct Label {
+    #[serde(default)]
+    text: String,
+    color: String,
+}
+
+/// One checklist item on a card.
+#[derive(Serialize, Deserialize, ToSchema, Clone)]
+pub struct ChecklistItem {
+    text: String,
+    #[serde(default)]
+    done: bool,
+}
+
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Card {
     id: Uuid,
@@ -29,6 +45,12 @@ pub struct Card {
     sprint_id: Option<Uuid>,
     /// Optional member the card is assigned to.
     assignee_id: Option<Uuid>,
+    /// Optional due date (ISO YYYY-MM-DD).
+    due_date: Option<String>,
+    #[sqlx(json)]
+    labels: Vec<Label>,
+    #[sqlx(json)]
+    checklist: Vec<ChecklistItem>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -59,6 +81,12 @@ pub struct UpdateCard {
     sprint_id: Option<Uuid>,
     #[serde(default)]
     assignee_id: Option<Uuid>,
+    #[serde(default)]
+    due_date: Option<String>,
+    #[serde(default)]
+    labels: Vec<Label>,
+    #[serde(default)]
+    checklist: Vec<ChecklistItem>,
 }
 
 fn default_status() -> String {
@@ -95,8 +123,9 @@ pub async fn list_cards(
     let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
     let cards = sqlx::query_as::<_, Card>(
         "select id, tenant_id, space_id, title, status, position, \
-                description, epic_id, sprint_id, assignee_id from cards \
-         where space_id = $1 order by position, created_at",
+                description, epic_id, sprint_id, assignee_id, \
+                to_char(due_date, 'YYYY-MM-DD') as due_date, labels, checklist \
+         from cards where space_id = $1 order by position, created_at",
     )
     .bind(space_id)
     .fetch_all(&mut *tx)
@@ -126,7 +155,8 @@ pub async fn create_card(
          values ($1, $2, $3, $4, $5, $6, $7, $8, \
            (select coalesce(max(position), 0) + 1 from cards where space_id = $2)) \
          returning id, tenant_id, space_id, title, status, position, \
-                   description, epic_id, sprint_id, assignee_id",
+                   description, epic_id, sprint_id, assignee_id, \
+                   to_char(due_date, 'YYYY-MM-DD') as due_date, labels, checklist",
     )
     .bind(tenant)
     .bind(space_id)
@@ -170,10 +200,12 @@ pub async fn update_card(
     }
     let card = sqlx::query_as::<_, Card>(
         "update cards set title = $1, status = $2, position = $3, \
-                description = $4, epic_id = $5, sprint_id = $6, assignee_id = $7 \
-         where id = $8 \
+                description = $4, epic_id = $5, sprint_id = $6, assignee_id = $7, \
+                due_date = cast($8 as date), labels = $9, checklist = $10 \
+         where id = $11 \
          returning id, tenant_id, space_id, title, status, position, \
-                   description, epic_id, sprint_id, assignee_id",
+                   description, epic_id, sprint_id, assignee_id, \
+                   to_char(due_date, 'YYYY-MM-DD') as due_date, labels, checklist",
     )
     .bind(&req.title)
     .bind(&req.status)
@@ -182,6 +214,9 @@ pub async fn update_card(
     .bind(req.epic_id)
     .bind(req.sprint_id)
     .bind(req.assignee_id)
+    .bind(&req.due_date)
+    .bind(sqlx::types::Json(&req.labels))
+    .bind(sqlx::types::Json(&req.checklist))
     .bind(card_id)
     .fetch_one(&mut *tx)
     .await?;

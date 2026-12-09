@@ -777,7 +777,10 @@ export interface components {
              * @description Optional member the card is assigned to.
              */
             assignee_id?: string | null;
+            checklist: components["schemas"]["ChecklistItem"][];
             description: string;
+            /** @description Optional due date (ISO YYYY-MM-DD). */
+            due_date?: string | null;
             /**
              * Format: uuid
              * @description Optional epic this card is grouped under (by *what* the work is).
@@ -785,6 +788,7 @@ export interface components {
             epic_id?: string | null;
             /** Format: uuid */
             id: string;
+            labels: components["schemas"]["Label"][];
             /** Format: double */
             position: number;
             /** Format: uuid */
@@ -798,6 +802,11 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
             title: string;
+        };
+        /** @description One checklist item on a card. */
+        ChecklistItem: {
+            done?: boolean;
+            text: string;
         };
         Comment: {
             /** Format: uuid */
@@ -957,6 +966,11 @@ export interface components {
             org_name: string;
             role: string;
         };
+        /** @description A coloured label on a card (Trello-style). `color` is a palette token. */
+        Label: {
+            color: string;
+            text?: string;
+        };
         LoginReq: {
             email: string;
             password: string;
@@ -1093,9 +1107,12 @@ export interface components {
         UpdateCard: {
             /** Format: uuid */
             assignee_id?: string | null;
+            checklist?: components["schemas"]["ChecklistItem"][];
             description?: string;
+            due_date?: string | null;
             /** Format: uuid */
             epic_id?: string | null;
+            labels?: components["schemas"]["Label"][];
             /** Format: double */
             position: number;
             /** Format: uuid */

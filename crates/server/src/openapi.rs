@@ -92,6 +92,8 @@ use utoipa::OpenApi;
         crate::cards::Card,
         crate::cards::CreateCard,
         crate::cards::UpdateCard,
+        crate::cards::Label,
+        crate::cards::ChecklistItem,
         crate::epics::Epic,
         crate::epics::CreateEpic,
         crate::epics::UpdateEpic,

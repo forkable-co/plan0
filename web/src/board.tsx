@@ -25,6 +25,8 @@ type Epic = components["schemas"]["Epic"];
 type Sprint = components["schemas"]["Sprint"];
 type Programme = components["schemas"]["Programme"];
 type Member = components["schemas"]["Member"];
+type Label = components["schemas"]["Label"];
+type ChecklistItem = components["schemas"]["ChecklistItem"];
 
 const COLUMNS: { key: string; label: string }[] = [
   { key: "todo", label: "To do" },
@@ -75,6 +77,18 @@ function daysLeft(ends?: string | null): number | null {
   if (!ends) return null;
   const end = new Date(ends + "T23:59:59").getTime();
   return Math.ceil((end - Date.now()) / 86400000);
+}
+
+function dueMeta(due?: string | null, done?: boolean) {
+  if (!due) return null;
+  const label = new Date(due + "T00:00:00").toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  if (done) return { label, cls: "done" };
+  const dl = daysLeft(due);
+  const cls = dl === null ? "" : dl < 0 ? "over" : dl <= 2 ? "soon" : "";
+  return { label, cls };
 }
 
 function SprintHeader({
@@ -256,6 +270,9 @@ export function Board({
         epic_id: next.epic_id ?? null,
         sprint_id: next.sprint_id ?? null,
         assignee_id: next.assignee_id ?? null,
+        due_date: next.due_date ?? null,
+        labels: next.labels ?? [],
+        checklist: next.checklist ?? [],
       },
     });
     if (error) {
@@ -704,6 +721,16 @@ function CardChip({
     borderLeftColor: epic ? s.solid : "transparent",
     opacity: isDragging ? 0.4 : 1,
   };
+  const labels = card.labels ?? [];
+  const checklist = card.checklist ?? [];
+  const checked = checklist.filter((i) => i.done).length;
+  const due = dueMeta(card.due_date, card.status === "done");
+  const hasMeta =
+    (epic && !hideEpic) ||
+    assignee ||
+    due ||
+    checklist.length > 0 ||
+    (card.description?.length ?? 0) > 0;
   return (
     <div
       ref={setNodeRef}
@@ -713,14 +740,50 @@ function CardChip({
       {...listeners}
       {...attributes}
     >
+      {labels.length > 0 && (
+        <div className="chip-labels">
+          {labels.map((l, i) => {
+            const ls = swatch(l.color);
+            return (
+              <span
+                key={i}
+                className="label-pill"
+                style={{ background: ls.soft, color: ls.ink }}
+                title={l.text}
+              >
+                <span className="label-dot" style={{ background: ls.solid }} />
+                {l.text}
+              </span>
+            );
+          })}
+        </div>
+      )}
       <div className="chip-title">{card.title}</div>
-      {(epic && !hideEpic) || assignee ? (
+      {hasMeta && (
         <div className="chip-meta">
           {epic && !hideEpic && <EpicChip epic={epic} small />}
+          {due && (
+            <span className={"card-badge due " + due.cls} title="Due date">
+              <Icon name="calendar" size={12} /> {due.label}
+            </span>
+          )}
+          {checklist.length > 0 && (
+            <span
+              className={"card-badge" + (checked === checklist.length ? " done" : "")}
+              title="Checklist"
+            >
+              <Icon name="checkSquare" size={12} /> {checked}/{checklist.length}
+            </span>
+          )}
+          {(card.description?.length ?? 0) > 0 && (
+            <span className="card-badge" title="Has a description">
+              <Icon name="file" size={12} />
+            </span>
+          )}
           <span className="chip-spacer" />
           {assignee && <Avatar name={assignee} />}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -819,7 +882,20 @@ function CardDrawer({
               ))}
             </select>
           </label>
+          <label className="drawer-field">
+            <span className="df-label">Due date</span>
+            <input
+              type="date"
+              value={card.due_date ?? ""}
+              onChange={(e) => onPatch({ due_date: e.target.value || null })}
+            />
+          </label>
         </div>
+
+        <LabelEditor
+          labels={card.labels ?? []}
+          onChange={(labels) => onPatch({ labels })}
+        />
 
         <div className="drawer-section">
           <div className="df-label">Description</div>
@@ -847,12 +923,147 @@ function CardDrawer({
           )}
         </div>
 
+        <ChecklistEditor
+          items={card.checklist ?? []}
+          onChange={(checklist) => onPatch({ checklist })}
+        />
+
         <div className="drawer-foot">
           <button className="ghost danger" onClick={onDelete}>
             <Icon name="trash" size={15} /> Delete card
           </button>
         </div>
       </aside>
+    </div>
+  );
+}
+
+const LABEL_COLORS = COLOR_KEYS;
+
+function LabelEditor({
+  labels,
+  onChange,
+}: {
+  labels: Label[];
+  onChange: (l: Label[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const [color, setColor] = useState(LABEL_COLORS[0]);
+
+  function add() {
+    onChange([...labels, { text: text.trim(), color }]);
+    setText("");
+  }
+
+  return (
+    <div className="drawer-section">
+      <div className="df-label">Labels</div>
+      <div className="label-row">
+        {labels.map((l, i) => {
+          const ls = swatch(l.color);
+          return (
+            <span
+              key={i}
+              className="label-pill lg"
+              style={{ background: ls.soft, color: ls.ink }}
+            >
+              <span className="label-dot" style={{ background: ls.solid }} />
+              {l.text || l.color}
+              <button
+                className="label-x"
+                title="Remove label"
+                onClick={() => onChange(labels.filter((_, j) => j !== i))}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </span>
+          );
+        })}
+        {labels.length === 0 && <span className="faint">No labels</span>}
+      </div>
+      <div className="label-add">
+        <ColorDots value={color} onPick={setColor} />
+        <input
+          placeholder="Label text (optional)…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+        />
+        <button className="ghost" type="button" onClick={add}>
+          <Icon name="plus" size={13} /> Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ChecklistEditor({
+  items,
+  onChange,
+}: {
+  items: ChecklistItem[];
+  onChange: (i: ChecklistItem[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const done = items.filter((i) => i.done).length;
+
+  function add() {
+    if (!text.trim()) return;
+    onChange([...items, { text: text.trim(), done: false }]);
+    setText("");
+  }
+  const toggle = (i: number) =>
+    onChange(items.map((it, j) => (j === i ? { ...it, done: !it.done } : it)));
+
+  return (
+    <div className="drawer-section">
+      <div className="checklist-head">
+        <span className="df-label">
+          <Icon name="checkSquare" size={13} /> Checklist
+        </span>
+        {items.length > 0 && (
+          <span className="faint">
+            {done}/{items.length}
+          </span>
+        )}
+      </div>
+      {items.length > 0 && (
+        <div className="progress-bar" style={{ marginBottom: 10 }}>
+          <span
+            className="progress-fill"
+            style={{
+              width: `${items.length ? (done / items.length) * 100 : 0}%`,
+              background: "var(--accent)",
+            }}
+          />
+        </div>
+      )}
+      <ul className="checklist">
+        {items.map((it, i) => (
+          <li key={i} className={it.done ? "done" : ""}>
+            <input type="checkbox" checked={it.done} onChange={() => toggle(i)} />
+            <span className="cl-text">{it.text}</span>
+            <button
+              className="label-x"
+              title="Remove item"
+              onClick={() => onChange(items.filter((_, j) => j !== i))}
+            >
+              <Icon name="close" size={12} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="label-add">
+        <input
+          placeholder="Add an item…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+        />
+        <button className="ghost" type="button" onClick={add}>
+          <Icon name="plus" size={13} /> Add
+        </button>
+      </div>
     </div>
   );
 }
