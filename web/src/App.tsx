@@ -88,6 +88,9 @@ function AuthShell({ children }: { children: ReactNode }) {
           </span>{" "}
           plan0
         </div>
+        <div className="auth-tag">
+          Planning &amp; collaboration for mission-driven teams
+        </div>
         {children}
       </div>
     </div>
@@ -216,7 +219,12 @@ function AuthScreen({ onAuthed }: { onAuthed: (a: Auth) => void }) {
   return (
     <AuthShell>
       <div className="card">
-        <h2>{mode === "login" ? "Log in" : "Create your org"}</h2>
+        <h2>{mode === "login" ? "Welcome back" : "Create your organisation"}</h2>
+        <p className="muted" style={{ marginTop: 4, marginBottom: 4 }}>
+          {mode === "login"
+            ? "Log in to your workspace."
+            : "Set up a workspace for your team in seconds."}
+        </p>
         <form onSubmit={submit}>
         {mode === "signup" && (
           <>
@@ -234,17 +242,20 @@ function AuthScreen({ onAuthed }: { onAuthed: (a: Auth) => void }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <div className="row">
-          <button type="submit">{mode === "login" ? "Log in" : "Sign up"}</button>
+        <button type="submit" className="btn-block" style={{ marginTop: 16 }}>
+          {mode === "login" ? "Log in" : "Create workspace"}
+        </button>
+        {err && <div className="err">{err}</div>}
+        <div className="auth-switch">
+          {mode === "login" ? "New to plan0?" : "Already have an account?"}{" "}
           <button
             type="button"
-            className="ghost"
+            className="linklike"
             onClick={() => setMode(mode === "login" ? "signup" : "login")}
           >
-            {mode === "login" ? "Need an account?" : "Have an account?"}
+            {mode === "login" ? "Create an organisation" : "Log in"}
           </button>
         </div>
-          {err && <div className="err">{err}</div>}
         </form>
       </div>
     </AuthShell>

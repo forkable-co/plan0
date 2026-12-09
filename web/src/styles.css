@@ -634,7 +634,33 @@ li.muted:hover { background: transparent; }
   letter-spacing: -0.02em;
   margin-bottom: 20px;
 }
-.auth-box .card { box-shadow: var(--shadow-md); }
+.auth-box .card { box-shadow: var(--shadow-md); padding: 24px 24px 22px; }
+.auth-tag {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  margin: -12px 0 20px;
+}
+.btn-block { width: 100%; }
+.auth-switch {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.linklike {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline;
+}
+.linklike:hover { background: none; text-decoration: underline; color: var(--accent-hover); }
 
 /* ---------- Token reveal ---------- */
 .token-reveal {
