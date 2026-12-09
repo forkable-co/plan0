@@ -1149,6 +1149,7 @@ function PageDetail({
 
         {editing ? (
           <PageEditor
+            pageId={page.id}
             initial={page.body}
             onSave={save}
             onCancel={() => setEditing(false)}

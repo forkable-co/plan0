@@ -24,6 +24,13 @@ type Cmd = {
   run: (editor: Editor, range: Range) => void;
 };
 
+// The active editor registers how to open its image picker, so the "/Image"
+// command can trigger the same upload flow as the toolbar button.
+let imagePicker: (() => void) | null = null;
+export function setImagePicker(fn: (() => void) | null) {
+  imagePicker = fn;
+}
+
 const COMMANDS: Cmd[] = [
   {
     title: "Text",
@@ -69,6 +76,23 @@ const COMMANDS: Cmd[] = [
     icon: "listOrdered",
     keywords: ["ordered", "ol", "number"],
     run: (e, r) => e.chain().focus().deleteRange(r).toggleOrderedList().run(),
+  },
+  {
+    title: "To-do list",
+    desc: "Track tasks with checkboxes",
+    icon: "checkSquare",
+    keywords: ["task", "todo", "checkbox", "check"],
+    run: (e, r) => e.chain().focus().deleteRange(r).toggleTaskList().run(),
+  },
+  {
+    title: "Image",
+    desc: "Upload a picture",
+    icon: "image",
+    keywords: ["img", "picture", "photo", "upload"],
+    run: (e, r) => {
+      e.chain().focus().deleteRange(r).run();
+      imagePicker?.();
+    },
   },
   {
     title: "Quote",

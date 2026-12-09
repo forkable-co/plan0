@@ -12,9 +12,38 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "tiptap-markdown";
 import Placeholder from "@tiptap/extension-placeholder";
+import Image from "@tiptap/extension-image";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
-import { SlashCommand } from "./slash";
+import { SlashCommand, setImagePicker } from "./slash";
+
+// Upload an image to the page's attachments and return a same-origin URL that
+// works as an <img> src in both the editor and the rendered Markdown view.
+async function uploadImage(pageId: string, file: File): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `/v1/pages/${pageId}/attachments?filename=${encodeURIComponent(file.name)}`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { id: string };
+    return `/v1/attachments/${data.id}`;
+  } catch {
+    return null;
+  }
+}
+
+function imageFilesFrom(list?: FileList | null): File[] {
+  if (!list) return [];
+  return Array.from(list).filter((f) => f.type.startsWith("image/"));
+}
 
 export function getMarkdown(editor: Editor): string {
   return (
@@ -66,9 +95,11 @@ function TbIcon({ b }: { b: TbButton }) {
 function Toolbar({
   editor,
   onLink,
+  onImage,
 }: {
   editor: Editor;
   onLink: () => void;
+  onImage: () => void;
 }) {
   useEditorTick(editor);
   const chain = () => editor.chain().focus();
@@ -97,6 +128,7 @@ function Toolbar({
   const blocks: TbButton[] = [
     { name: "listBullet", title: "Bullet list", isActive: () => editor.isActive("bulletList"), run: () => chain().toggleBulletList().run() },
     { name: "listOrdered", title: "Numbered list", isActive: () => editor.isActive("orderedList"), run: () => chain().toggleOrderedList().run() },
+    { name: "checkSquare", title: "To-do list", isActive: () => editor.isActive("taskList"), run: () => chain().toggleTaskList().run() },
     { name: "quote", title: "Quote", isActive: () => editor.isActive("blockquote"), run: () => chain().toggleBlockquote().run() },
     { name: "codeBlock", title: "Code block", isActive: () => editor.isActive("codeBlock"), run: () => chain().toggleCodeBlock().run() },
   ];
@@ -125,6 +157,16 @@ function Toolbar({
         onClick={onLink}
       >
         <Icon name="link" size={16} />
+      </button>
+      <button
+        type="button"
+        className="tb-btn"
+        title="Image"
+        aria-label="Image"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onImage}
+      >
+        <Icon name="image" size={16} />
       </button>
       <button
         type="button"
@@ -174,7 +216,9 @@ function Bubble({ editor, onLink }: { editor: Editor; onLink: () => void }) {
       className="bubble"
       options={{ placement: "top" }}
       shouldShow={({ editor, from, to }) =>
-        from !== to && !editor.isActive("codeBlock")
+        from !== to &&
+        !editor.isActive("codeBlock") &&
+        !editor.isActive("image")
       }
     >
       {b("bold", "Bold", editor.isActive("bold"), () => chain().toggleBold().run())}
@@ -267,28 +311,67 @@ function LinkPopover({
 }
 
 export function PageEditor({
+  pageId,
   initial,
   onSave,
   onCancel,
 }: {
+  pageId: string;
   initial: string;
   onSave: (md: string) => void;
   onCancel: () => void;
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
+  const editorRef = useRef<Editor | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const insertImages = (files: File[]) => {
+    for (const file of files) {
+      void uploadImage(pageId, file).then((src) => {
+        if (src) editorRef.current?.chain().focus().setImage({ src, alt: file.name }).run();
+      });
+    }
+  };
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         link: { openOnClick: false, autolink: true },
       }),
       Markdown,
+      Image.configure({ inline: false }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
       Placeholder.configure({
         placeholder: "Type ‘/’ for commands, or just start writing…",
       }),
       SlashCommand,
     ],
     content: initial,
+    editorProps: {
+      handlePaste: (_view, event) => {
+        const imgs = imageFilesFrom(event.clipboardData?.files);
+        if (imgs.length === 0) return false;
+        insertImages(imgs);
+        return true;
+      },
+      handleDrop: (_view, event) => {
+        const dt = (event as DragEvent).dataTransfer;
+        const imgs = imageFilesFrom(dt?.files);
+        if (imgs.length === 0) return false;
+        event.preventDefault();
+        insertImages(imgs);
+        return true;
+      },
+    },
   });
+  editorRef.current = editor;
+
+  // Let the "/Image" slash command open this editor's file picker.
+  useEffect(() => {
+    setImagePicker(() => fileRef.current?.click());
+    return () => setImagePicker(null);
+  }, []);
 
   if (!editor) return null;
 
@@ -299,7 +382,11 @@ export function PageEditor({
 
   return (
     <div className="editor-wrap">
-      <Toolbar editor={editor} onLink={openLink} />
+      <Toolbar
+        editor={editor}
+        onLink={openLink}
+        onImage={() => fileRef.current?.click()}
+      />
       {linkOpen && (
         <LinkPopover
           editor={editor}
@@ -311,6 +398,17 @@ export function PageEditor({
       <div className="editor card">
         <EditorContent editor={editor} className="prose" />
       </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        style={{ display: "none" }}
+        onChange={(e) => {
+          insertImages(imageFilesFrom(e.target.files));
+          e.target.value = "";
+        }}
+      />
       <div className="row editor-actions">
         <button onClick={() => onSave(getMarkdown(editor))}>
           <Icon name="check" size={15} /> Save
