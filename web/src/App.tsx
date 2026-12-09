@@ -6,7 +6,7 @@ import type { components } from "./api/schema";
 import { Icon } from "./icons";
 import { useToast } from "./toast";
 import { PageEditor } from "./editor";
-import { Board } from "./board";
+import { Board, SpaceOverview } from "./board";
 import { RoadmapView } from "./roadmap";
 import { msg, initialsOf } from "./util";
 
@@ -887,6 +887,11 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   const [addingPage, setAddingPage] = useState(false);
   const [isPrivate, setIsPrivate] = useState(space.is_private);
   const [err, setErr] = useState<string | null>(null);
+  // null = the space overview; an object = the board (optionally pre-filtered).
+  const [boardMode, setBoardMode] = useState<{
+    epic?: string;
+    sprint?: string;
+  } | null>(null);
 
   async function togglePrivacy() {
     const { data, error } = await api.PUT("/v1/spaces/{space_id}/privacy", {
@@ -945,6 +950,44 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
     );
   }
 
+  if (boardMode) {
+    return (
+      <>
+        <div className="topbar">
+          <button
+            className="btn-icon"
+            onClick={() => setBoardMode(null)}
+            title="Back to space overview"
+          >
+            <Icon name="back" size={16} />
+          </button>
+          <span className="crumb">
+            <span style={{ cursor: "pointer" }} onClick={onBack}>
+              Spaces
+            </span>
+            <span className="sep">
+              <Icon name="chevronRight" size={14} />
+            </span>
+            <span style={{ cursor: "pointer" }} onClick={() => setBoardMode(null)}>
+              {space.name}
+            </span>
+            <span className="sep">
+              <Icon name="chevronRight" size={14} />
+            </span>
+            <b>Board</b>
+          </span>
+        </div>
+        <div className="content wide">
+          <Board
+            spaceId={space.id}
+            initialEpic={boardMode.epic}
+            initialSprint={boardMode.sprint}
+          />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="topbar">
@@ -970,6 +1013,9 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
               {isPrivate ? "Restricted" : "Open"}
             </span>
             <div className="head-actions">
+              <button onClick={() => setBoardMode({})}>
+                <Icon name="grid" size={15} /> Open board
+              </button>
               <button className="ghost" onClick={togglePrivacy}>
                 <Icon name={isPrivate ? "unlock" : "lock"} size={15} />
                 {isPrivate ? "Make open" : "Make restricted"}
@@ -983,12 +1029,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
           </div>
         </div>
 
-        <div className="section">
-          <div className="section-head">
-            <h2>Board</h2>
-          </div>
-          <Board spaceId={space.id} />
-        </div>
+        <SpaceOverview spaceId={space.id} onOpenBoard={(f) => setBoardMode(f)} />
 
         <div className="section">
           <div className="section-head">
