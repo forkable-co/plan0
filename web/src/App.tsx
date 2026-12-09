@@ -1,9 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { Markdown } from "tiptap-markdown";
 import {
   DndContext,
   useDraggable,
@@ -14,6 +11,7 @@ import { api } from "./api/client";
 import type { components } from "./api/schema";
 import { Icon } from "./icons";
 import { useToast } from "./toast";
+import { PageEditor } from "./editor";
 
 type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
@@ -1150,7 +1148,8 @@ function PageDetail({
         </div>
 
         {editing ? (
-          <MarkdownEditor
+          <PageEditor
+            pageId={page.id}
             initial={page.body}
             onSave={save}
             onCancel={() => setEditing(false)}
@@ -1180,47 +1179,6 @@ function PageDetail({
         {err && <div className="err">{err}</div>}
       </div>
     </>
-  );
-}
-
-function MarkdownEditor({
-  initial,
-  onSave,
-  onCancel,
-}: {
-  initial: string;
-  onSave: (md: string) => void;
-  onCancel: () => void;
-}) {
-  const editor = useEditor({
-    extensions: [StarterKit, Markdown],
-    content: initial,
-  });
-  if (!editor) return null;
-  return (
-    <div>
-      <div className="editor card">
-        <EditorContent editor={editor} />
-      </div>
-      <div className="row">
-        <button
-          onClick={() =>
-            onSave(
-              (
-                editor.storage as unknown as {
-                  markdown: { getMarkdown(): string };
-                }
-              ).markdown.getMarkdown(),
-            )
-          }
-        >
-          <Icon name="check" size={15} /> Save
-        </button>
-        <button className="ghost" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
   );
 }
 

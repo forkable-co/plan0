@@ -2,7 +2,7 @@
 // Keeps the UI free of emoji so it renders identically everywhere.
 import type { ReactNode, SVGProps } from "react";
 
-type IconName =
+export type IconName =
   | "search"
   | "lock"
   | "unlock"
@@ -29,7 +29,20 @@ type IconName =
   | "branch"
   | "edit"
   | "sparkle"
-  | "clipboard";
+  | "clipboard"
+  | "bold"
+  | "italic"
+  | "strike"
+  | "code"
+  | "codeBlock"
+  | "listBullet"
+  | "listOrdered"
+  | "checkSquare"
+  | "quote"
+  | "link"
+  | "image"
+  | "minus"
+  | "eraser";
 
 const PATHS: Record<IconName, ReactNode> = {
   search: (
@@ -161,6 +174,61 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="8" y="3" width="8" height="4" rx="1" />
       <path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+    </>
+  ),
+  bold: <path d="M6 4h7a4 4 0 0 1 0 8H6zM6 12h8a4 4 0 0 1 0 8H6z" />,
+  italic: <path d="M19 4h-9M14 20H5M15 4 9 20" />,
+  strike: (
+    <>
+      <path d="M4 12h16" />
+      <path d="M16 6.5A4 4 0 0 0 12.5 5H11a3.5 3.5 0 0 0-1.4 6.5M8.5 12.5A3.5 3.5 0 0 0 11 19h1.5a4 4 0 0 0 3.5-2" />
+    </>
+  ),
+  code: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
+  codeBlock: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="m9 10-2 2 2 2M15 10l2 2-2 2" />
+    </>
+  ),
+  listBullet: (
+    <>
+      <path d="M8 6h13M8 12h13M8 18h13" />
+      <path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+    </>
+  ),
+  listOrdered: (
+    <>
+      <path d="M10 6h11M10 12h11M10 18h11" />
+      <path d="M4 4v4M3 8h2M3 16.5A1.5 1.5 0 1 1 5 18c-.6.5-2 1-2 2h3" />
+    </>
+  ),
+  checkSquare: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="m8 12 3 3 5-6" />
+    </>
+  ),
+  quote: (
+    <path d="M3 21c3 0 7-1 7-8V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h4M14 21c3 0 7-1 7-8V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h4" />
+  ),
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
+      <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="9" cy="9" r="2" />
+      <path d="m21 15-5-5L5 21" />
+    </>
+  ),
+  minus: <path d="M5 12h14" />,
+  eraser: (
+    <>
+      <path d="M7 21H3M20 21 9 10l-5 5a2 2 0 0 0 0 3l3 3h6l7-7a2 2 0 0 0 0-3l-4-4a2 2 0 0 0-3 0l-4 4" />
     </>
   ),
 };
