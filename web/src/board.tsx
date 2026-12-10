@@ -142,15 +142,20 @@ function currentSprint(sprints: Sprint[]): Sprint | undefined {
 function SprintHeader({
   sprint,
   seg,
+  pts,
+  velocity,
   onComplete,
 }: {
   sprint: Sprint;
   seg: Seg;
+  pts?: { committed: number; done: number } | null;
+  velocity?: number | null;
   onComplete?: () => void;
 }) {
   const dl = daysLeft(sprint.ends_on);
   const p = seg.total === 0 ? 0 : Math.round((seg.done / seg.total) * 100);
   const completed = sprint.status === "completed";
+  const overCapacity = velocity != null && pts != null && pts.committed > velocity;
   return (
     <div className="sprint-header">
       <div className="sh-row">
@@ -170,7 +175,23 @@ function SprintHeader({
         )}
         <span className="sh-prog">
           {seg.done}/{seg.total} done · {p}%
+          {pts && (
+            <>
+              {" · "}
+              <span title="Story points done / committed">
+                {pts.done}/{pts.committed} pts
+              </span>
+            </>
+          )}
         </span>
+        {velocity != null && (
+          <span
+            className={"sh-days" + (overCapacity ? " soon" : "")}
+            title="Average points delivered in completed sprints"
+          >
+            velocity ~{velocity} pts
+          </span>
+        )}
         {onComplete && !completed && (
           <button className="ghost sh-complete" onClick={onComplete}>
             <Icon name="check" size={14} /> Complete sprint
@@ -432,6 +453,7 @@ export function Board({
         sprint_id: next.sprint_id ?? null,
         assignee_id: next.assignee_id ?? null,
         due_date: next.due_date ?? null,
+        estimate: next.estimate ?? null,
         labels: next.labels ?? [],
         checklist: next.checklist ?? [],
       },
@@ -539,6 +561,24 @@ export function Board({
   const sprintView = !!selectedSprint && !grouped;
   const backlogCards = useMemo(() => cards.filter((c) => !c.sprint_id), [cards]);
 
+  // Points (estimates): committed vs done for the open sprint, and a velocity
+  // figure averaged over completed sprints' delivered points.
+  const sumPts = (cs: Card[]) => cs.reduce((n, c) => n + (c.estimate ?? 0), 0);
+  const sprintPts = useMemo(() => {
+    if (!selectedSprint) return null;
+    const committed = sumPts(bySprint);
+    if (committed === 0) return null; // no estimates — don't show a points line
+    return { committed, done: sumPts(bySprint.filter((c) => c.status === "done")) };
+  }, [bySprint, selectedSprint]);
+  const velocity = useMemo(() => {
+    const vals = sprints
+      .filter((s) => s.status === "completed")
+      .map((s) => sumPts(cards.filter((c) => c.sprint_id === s.id && c.status === "done")))
+      .filter((v) => v > 0);
+    if (!vals.length) return null;
+    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  }, [sprints, cards]);
+
   const cardView = (c: Card) => (
     <CardChip
       key={c.id}
@@ -612,6 +652,8 @@ export function Board({
         <SprintHeader
           sprint={selectedSprint}
           seg={sprintSeg ?? { done: 0, doing: 0, todo: 0, total: 0 }}
+          pts={sprintPts}
+          velocity={velocity}
           onComplete={() => setCompleteOpen(true)}
         />
       )}
@@ -995,10 +1037,12 @@ function CardChip({
   const checklist = card.checklist ?? [];
   const checked = checklist.filter((i) => i.done).length;
   const due = dueMeta(card.due_date, card.status === "done");
+  const hasEstimate = card.estimate != null;
   const hasMeta =
     (epic && !hideEpic) ||
     assignee ||
     due ||
+    hasEstimate ||
     checklist.length > 0 ||
     (card.description?.length ?? 0) > 0;
   return (
@@ -1032,6 +1076,11 @@ function CardChip({
       {hasMeta && (
         <div className="chip-meta">
           {epic && !hideEpic && <EpicChip epic={epic} small />}
+          {hasEstimate && (
+            <span className="pts-badge" title="Estimate (points)">
+              {card.estimate}
+            </span>
+          )}
           {due && (
             <span className={"card-badge due " + due.cls} title="Due date">
               <Icon name="calendar" size={12} /> {due.label}
@@ -1158,6 +1207,20 @@ function CardDrawer({
               type="date"
               value={card.due_date ?? ""}
               onChange={(e) => onPatch({ due_date: e.target.value || null })}
+            />
+          </label>
+          <label className="drawer-field est-field">
+            <span className="df-label">Points</span>
+            <input
+              type="number"
+              min={0}
+              placeholder="—"
+              value={card.estimate ?? ""}
+              onChange={(e) =>
+                onPatch({
+                  estimate: e.target.value === "" ? null : Number(e.target.value),
+                })
+              }
             />
           </label>
         </div>

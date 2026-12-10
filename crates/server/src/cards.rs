@@ -47,6 +47,8 @@ pub struct Card {
     assignee_id: Option<Uuid>,
     /// Optional due date (ISO YYYY-MM-DD).
     due_date: Option<String>,
+    /// Optional story-point estimate (null = unestimated).
+    estimate: Option<i32>,
     #[sqlx(json)]
     labels: Vec<Label>,
     #[sqlx(json)]
@@ -66,6 +68,8 @@ pub struct CreateCard {
     sprint_id: Option<Uuid>,
     #[serde(default)]
     assignee_id: Option<Uuid>,
+    #[serde(default)]
+    estimate: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -83,6 +87,8 @@ pub struct UpdateCard {
     assignee_id: Option<Uuid>,
     #[serde(default)]
     due_date: Option<String>,
+    #[serde(default)]
+    estimate: Option<i32>,
     #[serde(default)]
     labels: Vec<Label>,
     #[serde(default)]
@@ -124,7 +130,7 @@ pub async fn list_cards(
     let cards = sqlx::query_as::<_, Card>(
         "select id, tenant_id, space_id, title, status, position, \
                 description, epic_id, sprint_id, assignee_id, \
-                to_char(due_date, 'YYYY-MM-DD') as due_date, labels, checklist \
+                to_char(due_date, 'YYYY-MM-DD') as due_date, estimate, labels, checklist \
          from cards where space_id = $1 order by position, created_at",
     )
     .bind(space_id)
@@ -151,12 +157,12 @@ pub async fn create_card(
     let card = sqlx::query_as::<_, Card>(
         "insert into cards \
            (tenant_id, space_id, title, status, description, epic_id, sprint_id, \
-            assignee_id, position) \
-         values ($1, $2, $3, $4, $5, $6, $7, $8, \
+            assignee_id, estimate, position) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
            (select coalesce(max(position), 0) + 1 from cards where space_id = $2)) \
          returning id, tenant_id, space_id, title, status, position, \
                    description, epic_id, sprint_id, assignee_id, \
-                   to_char(due_date, 'YYYY-MM-DD') as due_date, labels, checklist",
+                   to_char(due_date, 'YYYY-MM-DD') as due_date, estimate, labels, checklist",
     )
     .bind(tenant)
     .bind(space_id)
@@ -166,6 +172,7 @@ pub async fn create_card(
     .bind(req.epic_id)
     .bind(req.sprint_id)
     .bind(req.assignee_id)
+    .bind(req.estimate)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -201,11 +208,11 @@ pub async fn update_card(
     let card = sqlx::query_as::<_, Card>(
         "update cards set title = $1, status = $2, position = $3, \
                 description = $4, epic_id = $5, sprint_id = $6, assignee_id = $7, \
-                due_date = cast($8 as date), labels = $9, checklist = $10 \
-         where id = $11 \
+                due_date = cast($8 as date), estimate = $9, labels = $10, checklist = $11 \
+         where id = $12 \
          returning id, tenant_id, space_id, title, status, position, \
                    description, epic_id, sprint_id, assignee_id, \
-                   to_char(due_date, 'YYYY-MM-DD') as due_date, labels, checklist",
+                   to_char(due_date, 'YYYY-MM-DD') as due_date, estimate, labels, checklist",
     )
     .bind(&req.title)
     .bind(&req.status)
@@ -215,6 +222,7 @@ pub async fn update_card(
     .bind(req.sprint_id)
     .bind(req.assignee_id)
     .bind(&req.due_date)
+    .bind(req.estimate)
     .bind(sqlx::types::Json(&req.labels))
     .bind(sqlx::types::Json(&req.checklist))
     .bind(card_id)

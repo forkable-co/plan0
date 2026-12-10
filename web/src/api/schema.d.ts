@@ -802,6 +802,11 @@ export interface components {
              * @description Optional epic this card is grouped under (by *what* the work is).
              */
             epic_id?: string | null;
+            /**
+             * Format: int32
+             * @description Optional story-point estimate (null = unestimated).
+             */
+            estimate?: number | null;
             /** Format: uuid */
             id: string;
             labels: components["schemas"]["Label"][];
@@ -849,6 +854,8 @@ export interface components {
             description?: string;
             /** Format: uuid */
             epic_id?: string | null;
+            /** Format: int32 */
+            estimate?: number | null;
             /** Format: uuid */
             sprint_id?: string | null;
             status?: string;
@@ -1135,6 +1142,8 @@ export interface components {
             due_date?: string | null;
             /** Format: uuid */
             epic_id?: string | null;
+            /** Format: int32 */
+            estimate?: number | null;
             labels?: components["schemas"]["Label"][];
             /** Format: double */
             position: number;

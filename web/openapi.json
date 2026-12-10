@@ -2644,6 +2644,14 @@
             "format": "uuid",
             "description": "Optional epic this card is grouped under (by *what* the work is)."
           },
+          "estimate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional story-point estimate (null = unestimated)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -2774,6 +2782,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "estimate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "sprint_id": {
             "type": [
@@ -3706,6 +3721,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "estimate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "labels": {
             "type": "array",

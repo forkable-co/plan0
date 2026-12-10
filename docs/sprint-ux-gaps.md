@@ -21,8 +21,10 @@ end-of-sprint ritual.
 2. [ ] **Trajectory / burndown** — *high / med-high.* Flat bar can't show on/off
    track. Needs a daily snapshot of sprint state (no history stored yet), else we
    can only show today's split.
-3. [ ] **Estimates / capacity** — *high / med.* Progress is card-count; no capacity
-   or velocity. Add a points field; show committed vs done points + a capacity hint.
+3. [x] **Estimates / capacity** — *high / med.* Done: cards have a points estimate
+   (drawer field + face badge). Sprint header shows done/committed points and a
+   velocity figure (avg delivered points over completed sprints), flagged when the
+   sprint is over that capacity.
 4. [x] **"Active" derived from dates, not a manual status** — *med / low.* Done:
    the current sprint is the one whose date range contains today (manual "active"
    status kept as a fallback/override). Removes the drift between dates and status.
