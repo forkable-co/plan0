@@ -2,6 +2,7 @@ mod attachments;
 mod auth;
 mod authz;
 mod cards;
+mod commands;
 mod comments;
 mod config;
 mod db;

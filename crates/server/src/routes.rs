@@ -17,7 +17,7 @@ use crate::AppState;
 use crate::error::AppError;
 use crate::openapi::ApiDoc;
 use crate::{
-    attachments, auth, cards, comments, epics, export, grants, groups, invitations, members, pages,
+    attachments, auth, cards, commands, comments, epics, export, grants, groups, invitations, members, pages,
     programmes, search, settings, spaces, sprints, templates, tokens,
 };
 use utoipa::OpenApi;
@@ -127,6 +127,7 @@ pub fn build_router(
         )
         .route("/v1/sprints/{sprint_id}/complete", post(sprints::complete_sprint))
         .route("/v1/sprints/{sprint_id}/burndown", get(sprints::burndown))
+        .route("/v1/mcp", post(commands::mcp_endpoint))
         .route(
             "/v1/programmes",
             get(programmes::list_programmes).post(programmes::create_programme),
@@ -229,6 +230,77 @@ mod tests {
     use axum_test::TestServer;
     use sqlx::PgPool;
     use uuid::Uuid;
+
+    /// A signed-up admin server with one space, for the MCP test. Needs DB.
+    async fn signed_up_with_space() -> anyhow::Result<(TestServer, String)> {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL for the ignored test");
+        let pool = PgPool::connect(&url).await?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        let sessions = session_layer(&pool, false).await?;
+        let mail_store = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let state = AppState {
+            pool: pool.clone(),
+            authz: PgAuthz::new(pool.clone()),
+            store: std::sync::Arc::new(object_store::memory::InMemory::new()),
+            mailer: crate::email::Mailer::Memory(mail_store.clone()),
+            email_cfg: crate::email::EmailConfig {
+                app_name: "plan0".into(),
+                from: "plan0 <noreply@forkable.co>".parse().unwrap(),
+                base_url: "http://localhost:8080".into(),
+            },
+        };
+        let router = build_router(state, sessions, 25 * 1024 * 1024, false);
+        let mut server = TestServer::new(router);
+        server.save_cookies();
+        let email = format!("a-{}@example.test", Uuid::new_v4());
+        let org = format!("Org {}", Uuid::new_v4());
+        server
+            .post("/v1/auth/signup")
+            .json(&json!({ "email": email, "display_name": "A", "password": "password123", "org_name": org }))
+            .await
+            .assert_status_ok();
+        let slug = format!("s{}", Uuid::new_v4().simple());
+        let created = server.post("/v1/spaces").json(&json!({ "slug": slug, "name": "General" })).await;
+        created.assert_status(StatusCode::CREATED);
+        let space_id = created.json::<Value>()["id"].as_str().unwrap().to_string();
+        Ok((server, space_id))
+    }
+
+    // The MCP surface drives the same card commands as the UI, with write-scope gating. Needs DB.
+    #[tokio::test]
+    #[ignore]
+    async fn mcp_commands_drive_cards_with_write_scope() -> anyhow::Result<()> {
+        let (server, space_id) = signed_up_with_space().await?;
+
+        // tools/list without write scope hides writing commands.
+        let list = server.post("/v1/mcp").json(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await;
+        list.assert_status_ok();
+        let names: Vec<String> = list.json::<Value>()["result"]["tools"]
+            .as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        assert!(names.contains(&"card.list".to_string()), "read command is listed");
+        assert!(!names.contains(&"card.create".to_string()), "write command hidden without scope");
+
+        let call = json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"card.create","arguments":{"space_id": space_id, "title":"From MCP"}}});
+
+        // Denied without write scope — even though the agent names the command.
+        let denied = server.post("/v1/mcp").json(&call).await;
+        assert_eq!(denied.json::<Value>()["result"]["isError"], json!(true), "denied without write scope");
+
+        // Succeeds with write scope.
+        let ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&call).await;
+        ok.assert_status_ok();
+        assert_eq!(ok.json::<Value>()["result"]["isError"], json!(false));
+
+        // The card is really there via the normal REST read — the same single write path as the UI.
+        let cards = server.get(&format!("/v1/spaces/{space_id}/cards")).await;
+        cards.assert_status_ok();
+        assert!(
+            cards.json::<Value>().as_array().unwrap().iter().any(|c| c["title"] == json!("From MCP")),
+            "the MCP-created card is visible through REST"
+        );
+        Ok(())
+    }
 
     // End-to-end over HTTP with a real session cookie + Postgres. Ignored by
     // default; run with a server up and DATABASE_URL set (see pg.rs).

@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
+async-trait = "0.1"
 axum = "0.8.9"
 axum-prometheus = "0.11.0"
 dotenvy = "0.15.7"
@@ -29,8 +30,9 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "5.5.0", features = ["uuid"] }
 uuid = { version = "1.26.1", features = ["v4", "serde"] }
 # Shared 0-suite plumbing (forkable-co/0-libs), pinned to one rev.
-zero-auth = { git = "https://github.com/forkable-co/0-libs", rev = "ce492937fc87228b892988fa544e095860d591e4" }
-zero-tenant = { git = "https://github.com/forkable-co/0-libs", rev = "ce492937fc87228b892988fa544e095860d591e4" }
+zero-auth = { git = "https://github.com/forkable-co/0-libs", rev = "9ed3b5fb72b7bc00cec7a9fe3687924ece975508" }
+zero-command = { git = "https://github.com/forkable-co/0-libs", rev = "9ed3b5fb72b7bc00cec7a9fe3687924ece975508", features = ["mcp"] }
+zero-tenant = { git = "https://github.com/forkable-co/0-libs", rev = "9ed3b5fb72b7bc00cec7a9fe3687924ece975508" }
 
 [dev-dependencies]
 axum-test = "20.0.0"
