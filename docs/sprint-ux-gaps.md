@@ -34,8 +34,8 @@ end-of-sprint ritual.
    into done / in-progress / to-do so the sprint's shape is visible at a glance.
 6. [ ] **Auto-recurring sprints** — *med / med.* Generate the next sprint on a
    cadence instead of hand-making each.
-7. [ ] **Bulk sprint planning** — *med / med.* Multi-select cards → "Add to sprint"
-   rather than dragging one at a time.
+7. [x] **Bulk sprint planning** — *med / med.* Done: select cards (hover checkbox)
+   → a floating bar bulk-moves them to a sprint or the backlog in one action.
 8. [ ] **Sprint history / velocity view** — *med / med.* Past sprints with
    completion % and a trend.
 9. [ ] **Prioritized backlog** — *med / med.* Priority + ranking so planning pulls

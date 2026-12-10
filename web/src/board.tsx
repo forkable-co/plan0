@@ -460,6 +460,15 @@ export function Board({
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [burndown, setBurndown] = useState<Burndown | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const toggleSelect = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -551,6 +560,21 @@ export function Board({
     setOpenCard((o) => (o === id ? null : o));
     load();
     toast("Card deleted");
+  }
+
+  // Bulk-assign the selected cards to a sprint (or the backlog, target = null).
+  async function bulkMove(target: string | null) {
+    const ids = [...selected];
+    for (const id of ids) {
+      const card = cards.find((c) => c.id === id);
+      if (card && card.sprint_id !== target) {
+        await patchCard(card, { sprint_id: target });
+      }
+    }
+    setSelected(new Set());
+    load();
+    const where = target ? sprints.find((s) => s.id === target)?.name ?? "sprint" : "backlog";
+    toast(`${ids.length} card${ids.length === 1 ? "" : "s"} → ${where}`);
   }
 
   async function completeSprint(carry: Carry, nextId?: string) {
@@ -683,6 +707,8 @@ export function Board({
       epic={c.epic_id ? epicById.get(c.epic_id) : undefined}
       assignee={memberName(c.assignee_id)}
       hideEpic={grouped || filterEpic === c.epic_id}
+      selected={selected.has(c.id)}
+      onToggleSelect={() => toggleSelect(c.id)}
       onOpen={() => setOpenCard(c.id)}
     />
   );
@@ -893,6 +919,36 @@ export function Board({
           onDelete={() => delCard(open.id)}
           onClose={() => setOpenCard(null)}
         />
+      )}
+
+      {selected.size > 0 && (
+        <div className="bulk-bar">
+          <span className="bulk-count">{selected.size} selected</span>
+          <span className="bulk-sep" />
+          <label className="bulk-move">
+            Move to
+            <select
+              value=""
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) void bulkMove(v === "backlog" ? null : v);
+              }}
+            >
+              <option value="">choose…</option>
+              <option value="backlog">Backlog</option>
+              {sprints
+                .filter((s) => s.status !== "completed")
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button className="ghost" onClick={() => setSelected(new Set())}>
+            Clear
+          </button>
+        </div>
       )}
     </div>
   );
@@ -1113,12 +1169,16 @@ function CardChip({
   epic,
   assignee,
   hideEpic,
+  selected,
+  onToggleSelect,
   onOpen,
 }: {
   card: Card;
   epic?: Epic;
   assignee: string | null;
   hideEpic?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
   onOpen: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -1148,11 +1208,24 @@ function CardChip({
     <div
       ref={setNodeRef}
       style={style}
-      className="chip"
+      className={"chip" + (selected ? " selected" : "")}
       onClick={onOpen}
       {...listeners}
       {...attributes}
     >
+      {onToggleSelect && (
+        <button
+          className={"chip-select" + (selected ? " on" : "")}
+          title={selected ? "Deselect" : "Select"}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSelect();
+          }}
+        >
+          {selected && <Icon name="check" size={12} />}
+        </button>
+      )}
       {labels.length > 0 && (
         <div className="chip-labels">
           {labels.map((l, i) => {
