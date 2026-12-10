@@ -20,6 +20,7 @@ use zero_command::{Command, CommandError, CommandMeta, Registry};
 use crate::AppState;
 use crate::auth::{CurrentUser, require_user};
 use crate::cards::{CreateCard, UpdateCard, create_card_core, delete_card_core, list_cards_core, update_card_core};
+use crate::epics::{CreateEpic, UpdateEpic, create_epic_core, delete_epic_core, list_epics_core, update_epic_core};
 use crate::error::AppError;
 
 /// What a command runs against: the shared app state and the authenticated caller.
@@ -67,6 +68,22 @@ struct UpdateParams {
 #[derive(Deserialize)]
 struct CardIdParams {
     card_id: Uuid,
+}
+#[derive(Deserialize)]
+struct EpicCreateParams {
+    space_id: Uuid,
+    #[serde(flatten)]
+    epic: CreateEpic,
+}
+#[derive(Deserialize)]
+struct EpicUpdateParams {
+    epic_id: Uuid,
+    #[serde(flatten)]
+    epic: UpdateEpic,
+}
+#[derive(Deserialize)]
+struct EpicIdParams {
+    epic_id: Uuid,
 }
 
 struct CardList;
@@ -131,6 +148,65 @@ impl Command<CmdCtx> for CardDelete {
     }
 }
 
+struct EpicList;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for EpicList {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "epic.list", summary: "List the epics in a space", params: "{ space_id }", writes: false }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: SpaceParams = params(p)?;
+        value(list_epics_core(&ctx.state, ctx.user, p.space_id).await.map_err(cmd_err)?)
+    }
+}
+
+struct EpicCreate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for EpicCreate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "epic.create",
+            summary: "Create an epic in a space",
+            params: "{ space_id, title, description?, color?, status?, programme_id? }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: EpicCreateParams = params(p)?;
+        value(create_epic_core(&ctx.state, ctx.user, p.space_id, p.epic).await.map_err(cmd_err)?)
+    }
+}
+
+struct EpicUpdate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for EpicUpdate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "epic.update",
+            summary: "Update an epic (title, status, colour, programme, …)",
+            params: "{ epic_id, title, description, color, status, position, programme_id? }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: EpicUpdateParams = params(p)?;
+        value(update_epic_core(&ctx.state, ctx.user, p.epic_id, p.epic).await.map_err(cmd_err)?)
+    }
+}
+
+struct EpicDelete;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for EpicDelete {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "epic.delete", summary: "Delete an epic", params: "{ epic_id }", writes: true }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: EpicIdParams = params(p)?;
+        delete_epic_core(&ctx.state, ctx.user, p.epic_id).await.map_err(cmd_err)?;
+        Ok(json!({ "deleted": true }))
+    }
+}
+
 /// Build plan0's command registry. Adding a command here exposes it to the UI-equivalent automation
 /// surface and to MCP agents in one line.
 pub fn registry() -> Registry<CmdCtx> {
@@ -138,7 +214,11 @@ pub fn registry() -> Registry<CmdCtx> {
     r.register(Arc::new(CardList))
         .register(Arc::new(CardCreate))
         .register(Arc::new(CardUpdate))
-        .register(Arc::new(CardDelete));
+        .register(Arc::new(CardDelete))
+        .register(Arc::new(EpicList))
+        .register(Arc::new(EpicCreate))
+        .register(Arc::new(EpicUpdate))
+        .register(Arc::new(EpicDelete));
     r
 }
 
