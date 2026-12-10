@@ -103,6 +103,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/epics/{epic_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_epic"];
+        post?: never;
+        delete: operations["delete_epic"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export": {
         parameters: {
             query?: never;
@@ -394,6 +410,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/programmes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_programmes"];
+        put?: never;
+        post: operations["create_programme"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/programmes/roadmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roadmap roll-up: every programme-linked epic the caller can see (by space
+         *     view), with card totals. The frontend groups these under the programmes.
+         */
+        get: operations["roadmap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/programmes/{programme_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_programme"];
+        post?: never;
+        delete: operations["delete_programme"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/search": {
         parameters: {
             query?: never;
@@ -539,6 +607,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{space_id}/epics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_epics"];
+        put?: never;
+        post: operations["create_epic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{space_id}/pages": {
         parameters: {
             query?: never;
@@ -576,6 +660,38 @@ export interface paths {
         put: operations["set_space_privacy"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{space_id}/sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_sprints"];
+        put?: never;
+        post: operations["create_sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sprints/{sprint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_sprint"];
+        post?: never;
+        delete: operations["delete_sprint"];
         options?: never;
         head?: never;
         patch?: never;
@@ -656,16 +772,41 @@ export interface components {
             user_id: string;
         };
         Card: {
+            /**
+             * Format: uuid
+             * @description Optional member the card is assigned to.
+             */
+            assignee_id?: string | null;
+            checklist: components["schemas"]["ChecklistItem"][];
+            description: string;
+            /** @description Optional due date (ISO YYYY-MM-DD). */
+            due_date?: string | null;
+            /**
+             * Format: uuid
+             * @description Optional epic this card is grouped under (by *what* the work is).
+             */
+            epic_id?: string | null;
             /** Format: uuid */
             id: string;
+            labels: components["schemas"]["Label"][];
             /** Format: double */
             position: number;
             /** Format: uuid */
             space_id: string;
+            /**
+             * Format: uuid
+             * @description Optional sprint this card is placed in (by *when*); null = backlog.
+             */
+            sprint_id?: string | null;
             status: string;
             /** Format: uuid */
             tenant_id: string;
             title: string;
+        };
+        /** @description One checklist item on a card. */
+        ChecklistItem: {
+            done?: boolean;
+            text: string;
         };
         Comment: {
             /** Format: uuid */
@@ -680,11 +821,26 @@ export interface components {
             page_id: string;
         };
         CreateCard: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            description?: string;
+            /** Format: uuid */
+            epic_id?: string | null;
+            /** Format: uuid */
+            sprint_id?: string | null;
             status?: string;
             title: string;
         };
         CreateComment: {
             body: string;
+        };
+        CreateEpic: {
+            color?: string;
+            description?: string;
+            /** Format: uuid */
+            programme_id?: string | null;
+            status?: string;
+            title: string;
         };
         CreateFromTemplate: {
             /** @description Optional name; defaults to the template's name. */
@@ -703,10 +859,25 @@ export interface components {
             body?: string;
             title: string;
         };
+        CreateProgramme: {
+            color?: string;
+            description?: string;
+            ends_on?: string | null;
+            name: string;
+            starts_on?: string | null;
+            status?: string;
+        };
         CreateSpace: {
             is_private?: boolean;
             name: string;
             slug: string;
+        };
+        CreateSprint: {
+            ends_on?: string | null;
+            goal?: string;
+            name: string;
+            starts_on?: string | null;
+            status?: string;
         };
         CreateToken: {
             /**
@@ -725,6 +896,25 @@ export interface components {
             from_name?: string | null;
             /** @description Tenant override for the reply-to address (null = none). */
             reply_to?: string | null;
+        };
+        Epic: {
+            color: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: double */
+            position: number;
+            /**
+             * Format: uuid
+             * @description Optional programme this epic rolls up into (tenant-level).
+             */
+            programme_id?: string | null;
+            /** Format: uuid */
+            space_id: string;
+            status: string;
+            /** Format: uuid */
+            tenant_id: string;
+            title: string;
         };
         GrantReq: {
             /** Format: uuid */
@@ -776,6 +966,11 @@ export interface components {
             org_name: string;
             role: string;
         };
+        /** @description A coloured label on a card (Trello-style). `color` is a palette token. */
+        Label: {
+            color: string;
+            text?: string;
+        };
         LoginReq: {
             email: string;
             password: string;
@@ -801,6 +996,37 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
             title: string;
+        };
+        Programme: {
+            color: string;
+            description: string;
+            ends_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            position: number;
+            starts_on?: string | null;
+            status: string;
+            /** Format: uuid */
+            tenant_id: string;
+        };
+        /** @description One epic in the roadmap roll-up, with its card progress and home space. */
+        RoadmapEpic: {
+            color: string;
+            /** Format: int64 */
+            done: number;
+            /** Format: uuid */
+            epic_id: string;
+            /** Format: uuid */
+            programme_id?: string | null;
+            /** Format: uuid */
+            space_id: string;
+            space_name: string;
+            status: string;
+            title: string;
+            /** Format: int64 */
+            total: number;
         };
         SearchResult: {
             /** Format: uuid */
@@ -829,6 +1055,23 @@ export interface components {
         };
         SpacePrivacy: {
             is_private: boolean;
+        };
+        Sprint: {
+            /** @description ISO date (YYYY-MM-DD), or null. */
+            ends_on?: string | null;
+            goal: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            position: number;
+            /** Format: uuid */
+            space_id: string;
+            /** @description ISO date (YYYY-MM-DD), or null. */
+            starts_on?: string | null;
+            status: string;
+            /** Format: uuid */
+            tenant_id: string;
         };
         TemplateInfo: {
             description: string;
@@ -862,8 +1105,18 @@ export interface components {
             prefix: string;
         };
         UpdateCard: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            checklist?: components["schemas"]["ChecklistItem"][];
+            description?: string;
+            due_date?: string | null;
+            /** Format: uuid */
+            epic_id?: string | null;
+            labels?: components["schemas"]["Label"][];
             /** Format: double */
             position: number;
+            /** Format: uuid */
+            sprint_id?: string | null;
             status: string;
             title: string;
         };
@@ -873,9 +1126,38 @@ export interface components {
             /** @description New reply-to address, or null to clear. Validated as an email address. */
             reply_to?: string | null;
         };
+        UpdateEpic: {
+            color: string;
+            description: string;
+            /** Format: double */
+            position: number;
+            /** Format: uuid */
+            programme_id?: string | null;
+            status: string;
+            title: string;
+        };
         UpdatePage: {
             body: string;
             title: string;
+        };
+        UpdateProgramme: {
+            color: string;
+            description: string;
+            ends_on?: string | null;
+            name: string;
+            /** Format: double */
+            position: number;
+            starts_on?: string | null;
+            status: string;
+        };
+        UpdateSprint: {
+            ends_on?: string | null;
+            goal: string;
+            name: string;
+            /** Format: double */
+            position: number;
+            starts_on?: string | null;
+            status: string;
         };
     };
     responses: never;
@@ -1153,6 +1435,94 @@ export interface operations {
             path: {
                 /** @description Comment id */
                 comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_epic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Epic id */
+                epic_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEpic"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Epic"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_epic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Epic id */
+                epic_id: string;
             };
             cookie?: never;
         };
@@ -2092,6 +2462,191 @@ export interface operations {
             };
         };
     };
+    list_programmes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Programme"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_programme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProgramme"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Programme"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    roadmap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapEpic"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_programme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Programme id */
+                programme_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProgramme"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Programme"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_programme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Programme id */
+                programme_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     search: {
         parameters: {
             query: {
@@ -2467,6 +3022,84 @@ export interface operations {
             };
         };
     };
+    list_epics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Epic"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_epic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEpic"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Epic"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_pages: {
         parameters: {
             query?: never;
@@ -2562,6 +3195,172 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Space"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_sprints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_sprint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Space id */
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSprint"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_sprint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sprint id */
+                sprint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSprint"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_sprint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sprint id */
+                sprint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

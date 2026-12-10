@@ -1,0 +1,1505 @@
+// The kanban board: columns by status, with epics (group work by *what*),
+// rich card detail, assignees, an epic filter and group-by-epic swimlanes.
+// Sprints (group by *when*) layer on top in a later phase.
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { api } from "./api/client";
+import type { components } from "./api/schema";
+import { Icon } from "./icons";
+import { useToast } from "./toast";
+import { PageEditor } from "./editor";
+import { msg, initialsOf } from "./util";
+
+type Card = components["schemas"]["Card"];
+type Epic = components["schemas"]["Epic"];
+type Sprint = components["schemas"]["Sprint"];
+type Programme = components["schemas"]["Programme"];
+type Member = components["schemas"]["Member"];
+type Label = components["schemas"]["Label"];
+type ChecklistItem = components["schemas"]["ChecklistItem"];
+
+const COLUMNS: { key: string; label: string }[] = [
+  { key: "todo", label: "To do" },
+  { key: "doing", label: "Doing" },
+  { key: "done", label: "Done" },
+];
+
+// Epic colour tokens → palette. `solid` is the dot/stripe, `soft` the chip
+// background, `ink` the chip text.
+type Swatch = { solid: string; soft: string; ink: string };
+export const EPIC_COLORS: Record<string, Swatch> = {
+  emerald: { solid: "#1f9d6b", soft: "#e4f3ec", ink: "#146449" },
+  teal: { solid: "#0d9aa3", soft: "#e0f2f3", ink: "#0a5f66" },
+  sky: { solid: "#2b86d6", soft: "#e4f0fb", ink: "#1b568c" },
+  indigo: { solid: "#5b63d6", soft: "#e9eafb", ink: "#3b41a0" },
+  violet: { solid: "#8b5cd6", soft: "#f0e9fb", ink: "#5f3ba0" },
+  rose: { solid: "#d6456f", soft: "#fbe7ee", ink: "#9c2d4e" },
+  amber: { solid: "#cf8a1a", soft: "#f8efdc", ink: "#8a5c0f" },
+  slate: { solid: "#64748b", soft: "#eef1f4", ink: "#3f4a57" },
+};
+const COLOR_KEYS = Object.keys(EPIC_COLORS);
+export function swatch(color?: string | null): Swatch {
+  return EPIC_COLORS[color ?? "slate"] ?? EPIC_COLORS.slate;
+}
+
+const EPIC_STATUS: { key: string; label: string }[] = [
+  { key: "planned", label: "Planned" },
+  { key: "active", label: "Active" },
+  { key: "done", label: "Done" },
+];
+
+const SPRINT_STATUS: { key: string; label: string }[] = [
+  { key: "upcoming", label: "Upcoming" },
+  { key: "active", label: "Active" },
+  { key: "completed", label: "Completed" },
+];
+
+export function fmtRange(a?: string | null, b?: string | null): string {
+  const d = (s?: string | null) =>
+    s ? new Date(s + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  if (a && b) return `${d(a)} – ${d(b)}`;
+  if (a) return `from ${d(a)}`;
+  if (b) return `until ${d(b)}`;
+  return "no dates";
+}
+
+function daysLeft(ends?: string | null): number | null {
+  if (!ends) return null;
+  const end = new Date(ends + "T23:59:59").getTime();
+  return Math.ceil((end - Date.now()) / 86400000);
+}
+
+function dueMeta(due?: string | null, done?: boolean) {
+  if (!due) return null;
+  const label = new Date(due + "T00:00:00").toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  if (done) return { label, cls: "done" };
+  const dl = daysLeft(due);
+  const cls = dl === null ? "" : dl < 0 ? "over" : dl <= 2 ? "soon" : "";
+  return { label, cls };
+}
+
+function SprintHeader({
+  sprint,
+  progress,
+}: {
+  sprint: Sprint;
+  progress: { done: number; total: number };
+}) {
+  const dl = daysLeft(sprint.ends_on);
+  const p = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
+  return (
+    <div className="sprint-header">
+      <div className="sh-row">
+        <span className="as-badge">
+          <Icon name="calendar" size={13} /> Sprint
+        </span>
+        <span className="sh-name">{sprint.name}</span>
+        <span className="sprint-dates">{fmtRange(sprint.starts_on, sprint.ends_on)}</span>
+        {dl !== null && (
+          <span className={"sh-days" + (dl < 0 ? " over" : dl <= 2 ? " soon" : "")}>
+            {dl < 0
+              ? `ended ${-dl}d ago`
+              : dl === 0
+                ? "ends today"
+                : `${dl} day${dl === 1 ? "" : "s"} left`}
+          </span>
+        )}
+        <span className="sh-prog">
+          {progress.done}/{progress.total} done · {p}%
+        </span>
+      </div>
+      {sprint.goal && <div className="sh-goal">{sprint.goal}</div>}
+      <div className="progress-bar big">
+        <div className="progress-fill" style={{ width: `${p}%`, background: "var(--accent)" }} />
+      </div>
+    </div>
+  );
+}
+
+function BacklogColumn({
+  count,
+  onAdd,
+  children,
+}: {
+  count: number;
+  onAdd?: (title: string) => void;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: "backlog" });
+  return (
+    <div ref={setNodeRef} className={"column backlog-col" + (isOver ? " over" : "")}>
+      <div className="column-head">
+        <h3>Backlog</h3>
+        <span className="col-count">{count}</span>
+      </div>
+      <div className="backlog-hint">Drag cards in to plan the sprint</div>
+      {children}
+      {onAdd && <QuickAdd onAdd={onAdd} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function Avatar({ name }: { name: string }) {
+  return (
+    <span className="ava" title={name}>
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+function EpicChip({ epic, small }: { epic: Epic; small?: boolean }) {
+  const s = swatch(epic.color);
+  return (
+    <span
+      className={"epic-chip" + (small ? " sm" : "")}
+      style={{ background: s.soft, color: s.ink }}
+    >
+      <span className="epic-dot" style={{ background: s.solid }} />
+      {epic.title}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export function Board({
+  spaceId,
+  initialEpic,
+  initialSprint,
+}: {
+  spaceId: string;
+  initialEpic?: string;
+  initialSprint?: string;
+}) {
+  const toast = useToast();
+  const [cards, setCards] = useState<Card[]>([]);
+  const [epics, setEpics] = useState<Epic[]>([]);
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+
+  const [filterEpic, setFilterEpic] = useState<string>(initialEpic ?? "all"); // all | none | <epicId>
+  const [sprintFilter, setSprintFilter] = useState<string>(initialSprint ?? "all"); // all | backlog | <sprintId>
+  const [sprintPicked, setSprintPicked] = useState(!!initialSprint);
+  const [grouped, setGrouped] = useState(false);
+  const [openCard, setOpenCard] = useState<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+
+  async function load() {
+    const [c, e, s] = await Promise.all([
+      api.GET("/v1/spaces/{space_id}/cards", { params: { path: { space_id: spaceId } } }),
+      api.GET("/v1/spaces/{space_id}/epics", { params: { path: { space_id: spaceId } } }),
+      api.GET("/v1/spaces/{space_id}/sprints", { params: { path: { space_id: spaceId } } }),
+    ]);
+    if (c.data) setCards(c.data);
+    else setErr(msg(c.error));
+    if (e.data) setEpics(e.data);
+    if (s.data) setSprints(s.data);
+  }
+  useEffect(() => {
+    load();
+    api.GET("/v1/members").then(({ data }) => data && setMembers(data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spaceId]);
+
+  // Default the sprint view to the active sprint (once), if there is one.
+  const activeSprint = useMemo(
+    () => sprints.find((s) => s.status === "active"),
+    [sprints],
+  );
+  useEffect(() => {
+    if (!sprintPicked && activeSprint) setSprintFilter(activeSprint.id);
+  }, [activeSprint, sprintPicked]);
+  const pickSprint = (v: string) => {
+    setSprintPicked(true);
+    setSprintFilter(v);
+  };
+
+  const epicById = useMemo(() => {
+    const m = new Map<string, Epic>();
+    for (const e of epics) m.set(e.id, e);
+    return m;
+  }, [epics]);
+  const memberName = (id?: string | null) =>
+    members.find((m) => m.user_id === id)?.display_name ?? null;
+
+  // Context from the current filters, so a quick-add inherits where you are.
+  const ctxEpic =
+    filterEpic !== "all" && filterEpic !== "none" ? filterEpic : undefined;
+  const ctxSprint =
+    sprintFilter !== "all" && sprintFilter !== "backlog" ? sprintFilter : undefined;
+
+  async function createCard(body: {
+    title: string;
+    status?: string;
+    epic_id?: string | null;
+    sprint_id?: string | null;
+  }) {
+    const { error } = await api.POST("/v1/spaces/{space_id}/cards", {
+      params: { path: { space_id: spaceId } },
+      body,
+    });
+    if (error) setErr(msg(error));
+    else load();
+  }
+
+  // Persist the full card (the API's UpdateCard replaces all fields).
+  async function patchCard(card: Card, patch: Partial<Card>) {
+    const next = { ...card, ...patch };
+    setCards((cs) => cs.map((c) => (c.id === card.id ? next : c)));
+    const { error } = await api.PUT("/v1/cards/{card_id}", {
+      params: { path: { card_id: card.id } },
+      body: {
+        title: next.title,
+        status: next.status,
+        position: next.position,
+        description: next.description,
+        epic_id: next.epic_id ?? null,
+        sprint_id: next.sprint_id ?? null,
+        assignee_id: next.assignee_id ?? null,
+        due_date: next.due_date ?? null,
+        labels: next.labels ?? [],
+        checklist: next.checklist ?? [],
+      },
+    });
+    if (error) {
+      setErr(msg(error));
+      load();
+    }
+  }
+
+  async function delCard(id: string) {
+    await api.DELETE("/v1/cards/{card_id}", { params: { path: { card_id: id } } });
+    setOpenCard((o) => (o === id ? null : o));
+    load();
+    toast("Card deleted");
+  }
+
+  function moveCard(
+    cardId: string,
+    toStatus: string,
+    toEpicKey?: string,
+    toSprint?: string | null,
+  ) {
+    const card = cards.find((c) => c.id === cardId);
+    if (!card) return;
+    const epic_id =
+      toEpicKey === undefined
+        ? card.epic_id
+        : toEpicKey === "none"
+          ? null
+          : toEpicKey;
+    const sprint_id = toSprint === undefined ? card.sprint_id : toSprint;
+    if (
+      card.status === toStatus &&
+      epic_id === card.epic_id &&
+      sprint_id === card.sprint_id
+    )
+      return;
+    const maxPos = Math.max(
+      0,
+      ...cards.filter((c) => c.status === toStatus).map((c) => c.position),
+    );
+    void patchCard(card, { status: toStatus, epic_id, sprint_id, position: maxPos + 1 });
+  }
+
+  function onDragEnd(ev: DragEndEvent) {
+    const cardId = String(ev.active.id);
+    const over = ev.over ? String(ev.over.id) : undefined;
+    if (!over) return;
+    const card = cards.find((c) => c.id === cardId);
+    if (over === "backlog") {
+      // Pull a card out of the sprint, keeping its status.
+      if (card) moveCard(cardId, card.status, undefined, null);
+    } else if (over.startsWith("sp::")) {
+      // Drop into the active sprint at the chosen column.
+      moveCard(cardId, over.slice(4), undefined, sprintFilter);
+    } else if (over.includes("::")) {
+      const [epicKey, status] = over.split("::");
+      moveCard(cardId, status, epicKey);
+    } else {
+      moveCard(cardId, over);
+    }
+  }
+
+  const bySprint = useMemo(() => {
+    if (sprintFilter === "all") return cards;
+    if (sprintFilter === "backlog") return cards.filter((c) => !c.sprint_id);
+    return cards.filter((c) => c.sprint_id === sprintFilter);
+  }, [cards, sprintFilter]);
+
+  const visible = useMemo(() => {
+    if (filterEpic === "all") return bySprint;
+    if (filterEpic === "none") return bySprint.filter((c) => !c.epic_id);
+    return bySprint.filter((c) => c.epic_id === filterEpic);
+  }, [bySprint, filterEpic]);
+
+  const sprintProgress = useMemo(() => {
+    if (sprintFilter === "all" || sprintFilter === "backlog") return null;
+    const total = bySprint.length;
+    const done = bySprint.filter((c) => c.status === "done").length;
+    return { done, total };
+  }, [bySprint, sprintFilter]);
+
+  const selectedSprint =
+    sprintFilter !== "all" && sprintFilter !== "backlog"
+      ? sprints.find((s) => s.id === sprintFilter)
+      : undefined;
+  // Sprint-planning layout: a specific sprint is selected and we're not in
+  // epic-swimlane mode. Shows a backlog you can drag cards into/out of.
+  const sprintView = !!selectedSprint && !grouped;
+  const backlogCards = useMemo(() => cards.filter((c) => !c.sprint_id), [cards]);
+
+  const cardView = (c: Card) => (
+    <CardChip
+      key={c.id}
+      card={c}
+      epic={c.epic_id ? epicById.get(c.epic_id) : undefined}
+      assignee={memberName(c.assignee_id)}
+      hideEpic={grouped || filterEpic === c.epic_id}
+      onOpen={() => setOpenCard(c.id)}
+    />
+  );
+
+  // Swimlane groups: each epic that has visible cards, plus "No epic".
+  const lanes = useMemo(() => {
+    const out: { key: string; label: string; epic?: Epic }[] = [];
+    for (const e of epics) {
+      if (cards.some((c) => c.epic_id === e.id))
+        out.push({ key: e.id, label: e.title, epic: e });
+    }
+    if (cards.some((c) => !c.epic_id)) out.push({ key: "none", label: "No epic" });
+    return out;
+  }, [epics, cards]);
+
+  const open = openCard ? cards.find((c) => c.id === openCard) : undefined;
+
+  return (
+    <div className="board-wrap">
+      <div className="board-toolbar">
+        <div className="board-tools">
+          <label className="field-inline">
+            <Icon name="calendar" size={14} />
+            <select value={sprintFilter} onChange={(e) => pickSprint(e.target.value)}>
+              <option value="all">All work</option>
+              <option value="backlog">Backlog</option>
+              {sprints.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.status === "active" ? " (active)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sprintProgress && (
+            <span className="sprint-progress" title="Cards done in this sprint">
+              {sprintProgress.done}/{sprintProgress.total} done
+            </span>
+          )}
+          <label className="field-inline">
+            <Icon name="layout" size={14} />
+            <select value={filterEpic} onChange={(e) => setFilterEpic(e.target.value)}>
+              <option value="all">All epics</option>
+              {epics.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.title}
+                </option>
+              ))}
+              <option value="none">No epic</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className={"ghost toggle" + (grouped ? " on" : "")}
+            onClick={() => setGrouped((g) => !g)}
+            title="Group cards into swimlanes by epic"
+          >
+            <Icon name="grid" size={14} /> Swimlanes
+          </button>
+        </div>
+      </div>
+
+      {selectedSprint && (
+        <SprintHeader
+          sprint={selectedSprint}
+          progress={sprintProgress ?? { done: 0, total: 0 }}
+        />
+      )}
+
+      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+        {grouped && filterEpic === "all" ? (
+          <div className="swimlanes">
+            {lanes.map((lane) => (
+              <div className="swimlane" key={lane.key}>
+                <div className="swimlane-head">
+                  {lane.epic ? (
+                    <EpicChip epic={lane.epic} />
+                  ) : (
+                    <span className="epic-chip sm muted-chip">No epic</span>
+                  )}
+                  <span className="col-count">
+                    {cards.filter((c) => (lane.key === "none" ? !c.epic_id : c.epic_id === lane.key)).length}
+                  </span>
+                </div>
+                <div className="board">
+                  {COLUMNS.map((col) => {
+                    const items = cards.filter(
+                      (c) =>
+                        c.status === col.key &&
+                        (lane.key === "none" ? !c.epic_id : c.epic_id === lane.key),
+                    );
+                    return (
+                      <Column
+                        key={col.key}
+                        id={`${lane.key}::${col.key}`}
+                        label={col.label}
+                        count={items.length}
+                        compact
+                        onAdd={(t) =>
+                          createCard({
+                            title: t,
+                            status: col.key,
+                            epic_id: lane.key === "none" ? null : lane.key,
+                            sprint_id: ctxSprint,
+                          })
+                        }
+                      >
+                        {items.map(cardView)}
+                      </Column>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            {lanes.length === 0 && <div className="empty-lanes">No cards yet.</div>}
+          </div>
+        ) : sprintView ? (
+          <div className="sprint-plan">
+            <BacklogColumn
+              count={backlogCards.length}
+              onAdd={(t) => createCard({ title: t, epic_id: ctxEpic, sprint_id: null })}
+            >
+              {backlogCards.map(cardView)}
+              {backlogCards.length === 0 && (
+                <div className="drop-hint">Backlog is empty</div>
+              )}
+            </BacklogColumn>
+            <div className="board sprint-board">
+              {COLUMNS.map((col) => {
+                const items = visible.filter((c) => c.status === col.key);
+                return (
+                  <Column
+                    key={col.key}
+                    id={`sp::${col.key}`}
+                    label={col.label}
+                    count={items.length}
+                    onAdd={(t) =>
+                      createCard({
+                        title: t,
+                        status: col.key,
+                        sprint_id: ctxSprint,
+                        epic_id: ctxEpic,
+                      })
+                    }
+                  >
+                    {items.map(cardView)}
+                    {items.length === 0 && (
+                      <div className="drop-hint">Drop cards here</div>
+                    )}
+                  </Column>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="board">
+            {COLUMNS.map((col) => {
+              const items = visible.filter((c) => c.status === col.key);
+              return (
+                <Column
+                  key={col.key}
+                  id={col.key}
+                  label={col.label}
+                  count={items.length}
+                  onAdd={(t) =>
+                    createCard({
+                      title: t,
+                      status: col.key,
+                      epic_id: ctxEpic,
+                      sprint_id: ctxSprint,
+                    })
+                  }
+                >
+                  {items.map(cardView)}
+                  {items.length === 0 && (
+                    <div className="drop-hint">Drop cards here</div>
+                  )}
+                </Column>
+              );
+            })}
+          </div>
+        )}
+      </DndContext>
+      {err && <div className="err">{err}</div>}
+
+      {open && (
+        <CardDrawer
+          card={open}
+          epics={epics}
+          sprints={sprints}
+          members={members}
+          onPatch={(patch) => patchCard(open, patch)}
+          onDelete={() => delCard(open.id)}
+          onClose={() => setOpenCard(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+// The space's structured landing: shows the hierarchy (active sprint, epics
+// with their programme + card progress, sprints) and sets work up in context.
+// The board itself is one click away via onOpenBoard.
+export function SpaceOverview({
+  spaceId,
+  onOpenBoard,
+}: {
+  spaceId: string;
+  onOpenBoard: (f: { epic?: string; sprint?: string }) => void;
+}) {
+  const [cards, setCards] = useState<Card[]>([]);
+  const [epics, setEpics] = useState<Epic[]>([]);
+  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [programmes, setProgrammes] = useState<Programme[]>([]);
+
+  async function load() {
+    const [c, e, s] = await Promise.all([
+      api.GET("/v1/spaces/{space_id}/cards", { params: { path: { space_id: spaceId } } }),
+      api.GET("/v1/spaces/{space_id}/epics", { params: { path: { space_id: spaceId } } }),
+      api.GET("/v1/spaces/{space_id}/sprints", { params: { path: { space_id: spaceId } } }),
+    ]);
+    if (c.data) setCards(c.data);
+    if (e.data) setEpics(e.data);
+    if (s.data) setSprints(s.data);
+  }
+  useEffect(() => {
+    load();
+    api.GET("/v1/programmes").then(({ data }) => data && setProgrammes(data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spaceId]);
+
+  const countBy = (key: "epic_id" | "sprint_id") => {
+    const out: Record<string, Count> = {};
+    for (const c of cards) {
+      const id = c[key];
+      if (!id) continue;
+      const e = out[id] ?? { done: 0, total: 0 };
+      e.total += 1;
+      if (c.status === "done") e.done += 1;
+      out[id] = e;
+    }
+    return out;
+  };
+  const epicCounts = useMemo(() => countBy("epic_id"), [cards]);
+  const sprintCounts = useMemo(() => countBy("sprint_id"), [cards]);
+  const activeSprint = sprints.find((s) => s.status === "active");
+  const backlog = cards.filter((c) => !c.sprint_id).length;
+
+  return (
+    <div className="overview">
+      <div className="ov-top">
+        <div className="ov-stats">
+          <span className="ov-stat">
+            <b>{cards.length}</b> cards
+          </span>
+          <span className="ov-stat">
+            <b>{epics.length}</b> epics
+          </span>
+          <span className="ov-stat">
+            <b>{sprints.length}</b> sprints
+          </span>
+          <span className="ov-stat">
+            <b>{backlog}</b> in backlog
+          </span>
+        </div>
+        <button className="open-board" onClick={() => onOpenBoard({})}>
+          <Icon name="grid" size={15} /> Open board
+        </button>
+      </div>
+
+      {activeSprint && (
+        <div
+          className="active-sprint card"
+          onClick={() => onOpenBoard({ sprint: activeSprint.id })}
+        >
+          <div className="as-head">
+            <span className="as-badge">
+              <Icon name="calendar" size={13} /> Active sprint
+            </span>
+            <span className="as-name">{activeSprint.name}</span>
+            <span className="sprint-dates">
+              {fmtRange(activeSprint.starts_on, activeSprint.ends_on)}
+            </span>
+            <span className="as-open">
+              Open <Icon name="chevronRight" size={14} />
+            </span>
+          </div>
+          {activeSprint.goal && <div className="as-goal">{activeSprint.goal}</div>}
+          <ProgressBar
+            c={sprintCounts[activeSprint.id] ?? { done: 0, total: 0 }}
+            color="var(--accent)"
+          />
+        </div>
+      )}
+
+      <div className="section">
+        <EpicsManager
+          spaceId={spaceId}
+          epics={epics}
+          programmes={programmes}
+          counts={epicCounts}
+          onChange={load}
+          onOpen={(id) => onOpenBoard({ epic: id })}
+        />
+      </div>
+
+      <div className="section">
+        <SprintsManager
+          spaceId={spaceId}
+          sprints={sprints}
+          counts={sprintCounts}
+          onChange={load}
+          onOpen={(id) => onOpenBoard({ sprint: id })}
+        />
+      </div>
+    </div>
+  );
+}
+
+// Inline "+ Add a card" affordance (Trello-style): expands to an input that
+// creates in whatever context the caller wires up, and stays open for rapid add.
+function QuickAdd({
+  onAdd,
+  label = "Add a card",
+}: {
+  onAdd: (title: string) => void;
+  label?: string;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [val, setVal] = useState("");
+  const submit = () => {
+    const t = val.trim();
+    if (t) {
+      onAdd(t);
+      setVal("");
+    }
+  };
+  if (!adding) {
+    return (
+      <button className="col-add-btn" onClick={() => setAdding(true)}>
+        <Icon name="plus" size={14} /> {label}
+      </button>
+    );
+  }
+  return (
+    <div className="col-add">
+      <textarea
+        autoFocus
+        rows={2}
+        value={val}
+        placeholder="Card title…"
+        onChange={(e) => setVal(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          } else if (e.key === "Escape") {
+            setAdding(false);
+            setVal("");
+          }
+        }}
+      />
+      <div className="col-add-actions">
+        <button onClick={submit}>Add</button>
+        <button
+          className="ghost"
+          onClick={() => {
+            setAdding(false);
+            setVal("");
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Column({
+  id,
+  label,
+  count,
+  compact,
+  onAdd,
+  children,
+}: {
+  id: string;
+  label: string;
+  count: number;
+  compact?: boolean;
+  onAdd?: (title: string) => void;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <div
+      ref={setNodeRef}
+      className={"column" + (isOver ? " over" : "") + (compact ? " compact" : "")}
+    >
+      <div className="column-head">
+        <h3>{label}</h3>
+        <span className="col-count">{count}</span>
+      </div>
+      {children}
+      {onAdd && <QuickAdd onAdd={onAdd} />}
+    </div>
+  );
+}
+
+function CardChip({
+  card,
+  epic,
+  assignee,
+  hideEpic,
+  onOpen,
+}: {
+  card: Card;
+  epic?: Epic;
+  assignee: string | null;
+  hideEpic?: boolean;
+  onOpen: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: card.id,
+  });
+  const s = swatch(epic?.color);
+  const style: React.CSSProperties = {
+    ...(transform
+      ? { transform: `translate(${transform.x}px, ${transform.y}px)` }
+      : {}),
+    borderLeftColor: epic ? s.solid : "transparent",
+    opacity: isDragging ? 0.4 : 1,
+  };
+  const labels = card.labels ?? [];
+  const checklist = card.checklist ?? [];
+  const checked = checklist.filter((i) => i.done).length;
+  const due = dueMeta(card.due_date, card.status === "done");
+  const hasMeta =
+    (epic && !hideEpic) ||
+    assignee ||
+    due ||
+    checklist.length > 0 ||
+    (card.description?.length ?? 0) > 0;
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="chip"
+      onClick={onOpen}
+      {...listeners}
+      {...attributes}
+    >
+      {labels.length > 0 && (
+        <div className="chip-labels">
+          {labels.map((l, i) => {
+            const ls = swatch(l.color);
+            return (
+              <span
+                key={i}
+                className="label-pill"
+                style={{ background: ls.soft, color: ls.ink }}
+                title={l.text}
+              >
+                <span className="label-dot" style={{ background: ls.solid }} />
+                {l.text}
+              </span>
+            );
+          })}
+        </div>
+      )}
+      <div className="chip-title">{card.title}</div>
+      {hasMeta && (
+        <div className="chip-meta">
+          {epic && !hideEpic && <EpicChip epic={epic} small />}
+          {due && (
+            <span className={"card-badge due " + due.cls} title="Due date">
+              <Icon name="calendar" size={12} /> {due.label}
+            </span>
+          )}
+          {checklist.length > 0 && (
+            <span
+              className={"card-badge" + (checked === checklist.length ? " done" : "")}
+              title="Checklist"
+            >
+              <Icon name="checkSquare" size={12} /> {checked}/{checklist.length}
+            </span>
+          )}
+          {(card.description?.length ?? 0) > 0 && (
+            <span className="card-badge" title="Has a description">
+              <Icon name="file" size={12} />
+            </span>
+          )}
+          <span className="chip-spacer" />
+          {assignee && <Avatar name={assignee} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function CardDrawer({
+  card,
+  epics,
+  sprints,
+  members,
+  onPatch,
+  onDelete,
+  onClose,
+}: {
+  card: Card;
+  epics: Epic[];
+  sprints: Sprint[];
+  members: Member[];
+  onPatch: (patch: Partial<Card>) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(card.title);
+  const [editingDesc, setEditingDesc] = useState(false);
+  useEffect(() => setTitle(card.title), [card.id, card.title]);
+
+  return (
+    <div className="drawer-scrim" onClick={onClose}>
+      <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="drawer-head">
+          <select
+            className="status-select"
+            value={card.status}
+            onChange={(e) => onPatch({ status: e.target.value })}
+          >
+            {COLUMNS.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <button className="btn-icon" onClick={onClose} title="Close">
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+
+        <input
+          className="drawer-title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={() => title.trim() && title !== card.title && onPatch({ title })}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        />
+
+        <div className="drawer-fields">
+          <label className="drawer-field">
+            <span className="df-label">Epic</span>
+            <select
+              value={card.epic_id ?? ""}
+              onChange={(e) => onPatch({ epic_id: e.target.value || null })}
+            >
+              <option value="">None</option>
+              {epics.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="drawer-field">
+            <span className="df-label">Sprint</span>
+            <select
+              value={card.sprint_id ?? ""}
+              onChange={(e) => onPatch({ sprint_id: e.target.value || null })}
+            >
+              <option value="">Backlog</option>
+              {sprints.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="drawer-field">
+            <span className="df-label">Assignee</span>
+            <select
+              value={card.assignee_id ?? ""}
+              onChange={(e) => onPatch({ assignee_id: e.target.value || null })}
+            >
+              <option value="">Unassigned</option>
+              {members.map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  {m.display_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="drawer-field">
+            <span className="df-label">Due date</span>
+            <input
+              type="date"
+              value={card.due_date ?? ""}
+              onChange={(e) => onPatch({ due_date: e.target.value || null })}
+            />
+          </label>
+        </div>
+
+        <LabelEditor
+          labels={card.labels ?? []}
+          onChange={(labels) => onPatch({ labels })}
+        />
+
+        <div className="drawer-section">
+          <div className="df-label">Description</div>
+          {editingDesc ? (
+            <PageEditor
+              initial={card.description}
+              onSave={(md) => {
+                onPatch({ description: md });
+                setEditingDesc(false);
+              }}
+              onCancel={() => setEditingDesc(false)}
+            />
+          ) : (
+            <div className="drawer-desc" onClick={() => setEditingDesc(true)}>
+              {card.description ? (
+                <div className="prose">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {card.description}
+                  </ReactMarkdown>
+                </div>
+              ) : (
+                <span className="faint">Add a description…</span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <ChecklistEditor
+          items={card.checklist ?? []}
+          onChange={(checklist) => onPatch({ checklist })}
+        />
+
+        <div className="drawer-foot">
+          <button className="ghost danger" onClick={onDelete}>
+            <Icon name="trash" size={15} /> Delete card
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+const LABEL_COLORS = COLOR_KEYS;
+
+function LabelEditor({
+  labels,
+  onChange,
+}: {
+  labels: Label[];
+  onChange: (l: Label[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const [color, setColor] = useState(LABEL_COLORS[0]);
+
+  function add() {
+    onChange([...labels, { text: text.trim(), color }]);
+    setText("");
+  }
+
+  return (
+    <div className="drawer-section">
+      <div className="df-label">Labels</div>
+      <div className="label-row">
+        {labels.map((l, i) => {
+          const ls = swatch(l.color);
+          return (
+            <span
+              key={i}
+              className="label-pill lg"
+              style={{ background: ls.soft, color: ls.ink }}
+            >
+              <span className="label-dot" style={{ background: ls.solid }} />
+              {l.text || l.color}
+              <button
+                className="label-x"
+                title="Remove label"
+                onClick={() => onChange(labels.filter((_, j) => j !== i))}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </span>
+          );
+        })}
+        {labels.length === 0 && <span className="faint">No labels</span>}
+      </div>
+      <div className="label-add">
+        <ColorDots value={color} onPick={setColor} />
+        <input
+          placeholder="Label text (optional)…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+        />
+        <button className="ghost" type="button" onClick={add}>
+          <Icon name="plus" size={13} /> Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ChecklistEditor({
+  items,
+  onChange,
+}: {
+  items: ChecklistItem[];
+  onChange: (i: ChecklistItem[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const done = items.filter((i) => i.done).length;
+
+  function add() {
+    if (!text.trim()) return;
+    onChange([...items, { text: text.trim(), done: false }]);
+    setText("");
+  }
+  const toggle = (i: number) =>
+    onChange(items.map((it, j) => (j === i ? { ...it, done: !it.done } : it)));
+
+  return (
+    <div className="drawer-section">
+      <div className="checklist-head">
+        <span className="df-label">
+          <Icon name="checkSquare" size={13} /> Checklist
+        </span>
+        {items.length > 0 && (
+          <span className="faint">
+            {done}/{items.length}
+          </span>
+        )}
+      </div>
+      {items.length > 0 && (
+        <div className="progress-bar" style={{ marginBottom: 10 }}>
+          <span
+            className="progress-fill"
+            style={{
+              width: `${items.length ? (done / items.length) * 100 : 0}%`,
+              background: "var(--accent)",
+            }}
+          />
+        </div>
+      )}
+      <ul className="checklist">
+        {items.map((it, i) => (
+          <li key={i} className={it.done ? "done" : ""}>
+            <input type="checkbox" checked={it.done} onChange={() => toggle(i)} />
+            <span className="cl-text">{it.text}</span>
+            <button
+              className="label-x"
+              title="Remove item"
+              onClick={() => onChange(items.filter((_, j) => j !== i))}
+            >
+              <Icon name="close" size={12} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="label-add">
+        <input
+          placeholder="Add an item…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+        />
+        <button className="ghost" type="button" onClick={add}>
+          <Icon name="plus" size={13} /> Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+type Count = { done: number; total: number };
+
+function ProgressBar({ c, color }: { c: Count; color: string }) {
+  const p = c.total === 0 ? 0 : Math.round((c.done / c.total) * 100);
+  return (
+    <span className="progress-bar" title={`${c.done} of ${c.total} done`}>
+      <span className="progress-fill" style={{ width: `${p}%`, background: color }} />
+    </span>
+  );
+}
+
+function EpicsManager({
+  spaceId,
+  epics,
+  programmes,
+  counts,
+  onChange,
+  onOpen,
+  onClose,
+}: {
+  spaceId: string;
+  epics: Epic[];
+  programmes: Programme[];
+  counts?: Record<string, Count>;
+  onChange: () => void;
+  onOpen?: (epicId: string) => void;
+  onClose?: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [color, setColor] = useState(COLOR_KEYS[0]);
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const { error } = await api.POST("/v1/spaces/{space_id}/epics", {
+      params: { path: { space_id: spaceId } },
+      body: { title: name, color },
+    });
+    if (error) toast(msg(error), "error");
+    else {
+      setName("");
+      onChange();
+      toast("Epic created");
+    }
+  }
+
+  async function update(ep: Epic, patch: Partial<Epic>) {
+    const next = { ...ep, ...patch };
+    const { error } = await api.PUT("/v1/epics/{epic_id}", {
+      params: { path: { epic_id: ep.id } },
+      body: {
+        title: next.title,
+        description: next.description,
+        color: next.color,
+        status: next.status,
+        position: next.position,
+        programme_id: next.programme_id ?? null,
+      },
+    });
+    if (error) toast(msg(error), "error");
+    else onChange();
+  }
+
+  async function remove(ep: Epic) {
+    await api.DELETE("/v1/epics/{epic_id}", { params: { path: { epic_id: ep.id } } });
+    onChange();
+    toast("Epic deleted");
+  }
+
+  return (
+    <div className="epics-manager card">
+      <div className="em-head">
+        <h3>
+          <Icon name="layout" size={15} /> Epics
+        </h3>
+        {onClose && (
+          <button className="btn-icon" onClick={onClose} title="Close">
+            <Icon name="close" size={16} />
+          </button>
+        )}
+      </div>
+
+      <ul className="epic-list">
+        {epics.map((ep) => {
+          const c = counts?.[ep.id] ?? { done: 0, total: 0 };
+          return (
+            <li key={ep.id} className="epic-row">
+              <ColorDots value={ep.color} onPick={(c) => update(ep, { color: c })} />
+              <input
+                className="epic-name"
+                defaultValue={ep.title}
+                onBlur={(e) =>
+                  e.target.value.trim() &&
+                  e.target.value !== ep.title &&
+                  update(ep, { title: e.target.value })
+                }
+              />
+              {programmes.length > 0 && (
+                <select
+                  className="epic-programme"
+                  value={ep.programme_id ?? ""}
+                  onChange={(e) => update(ep, { programme_id: e.target.value || null })}
+                  title="Rolls up into a programme"
+                >
+                  <option value="">▲ no programme</option>
+                  {programmes.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      ▲ {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <select
+                className="epic-status"
+                value={ep.status}
+                onChange={(e) => update(ep, { status: e.target.value })}
+              >
+                {EPIC_STATUS.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              {onOpen && (
+                <>
+                  <ProgressBar c={c} color={swatch(ep.color).solid} />
+                  <span className="row-count">
+                    {c.done}/{c.total}
+                  </span>
+                  <button
+                    className="ghost open-btn"
+                    title="Open this epic on the board"
+                    onClick={() => onOpen(ep.id)}
+                  >
+                    Open <Icon name="chevronRight" size={13} />
+                  </button>
+                </>
+              )}
+              <button className="ghost chip-x" title="Delete epic" onClick={() => remove(ep)}>
+                <Icon name="trash" size={14} />
+              </button>
+            </li>
+          );
+        })}
+        {epics.length === 0 && (
+          <li className="faint">No epics yet — add one to group cards by theme.</li>
+        )}
+      </ul>
+
+      <form onSubmit={create} className="epic-create">
+        <ColorDots value={color} onPick={setColor} />
+        <input
+          placeholder="New epic name…"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button type="submit">
+          <Icon name="plus" size={14} /> Add epic
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function SprintsManager({
+  spaceId,
+  sprints,
+  counts,
+  onChange,
+  onOpen,
+  onClose,
+}: {
+  spaceId: string;
+  sprints: Sprint[];
+  counts?: Record<string, Count>;
+  onChange: () => void;
+  onOpen?: (sprintId: string) => void;
+  onClose?: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [starts, setStarts] = useState("");
+  const [ends, setEnds] = useState("");
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const { error } = await api.POST("/v1/spaces/{space_id}/sprints", {
+      params: { path: { space_id: spaceId } },
+      body: {
+        name,
+        starts_on: starts || null,
+        ends_on: ends || null,
+      },
+    });
+    if (error) toast(msg(error), "error");
+    else {
+      setName("");
+      setStarts("");
+      setEnds("");
+      onChange();
+      toast("Sprint created");
+    }
+  }
+
+  async function update(sp: Sprint, patch: Partial<Sprint>) {
+    const next = { ...sp, ...patch };
+    const { error } = await api.PUT("/v1/sprints/{sprint_id}", {
+      params: { path: { sprint_id: sp.id } },
+      body: {
+        name: next.name,
+        goal: next.goal,
+        status: next.status,
+        starts_on: next.starts_on ?? null,
+        ends_on: next.ends_on ?? null,
+        position: next.position,
+      },
+    });
+    if (error) toast(msg(error), "error");
+    else onChange();
+  }
+
+  async function remove(sp: Sprint) {
+    await api.DELETE("/v1/sprints/{sprint_id}", {
+      params: { path: { sprint_id: sp.id } },
+    });
+    onChange();
+    toast("Sprint deleted");
+  }
+
+  return (
+    <div className="epics-manager card">
+      <div className="em-head">
+        <h3>
+          <Icon name="calendar" size={15} /> Sprints
+        </h3>
+        {onClose && (
+          <button className="btn-icon" onClick={onClose} title="Close">
+            <Icon name="close" size={16} />
+          </button>
+        )}
+      </div>
+
+      <ul className="epic-list">
+        {sprints.map((sp) => {
+          const c = counts?.[sp.id] ?? { done: 0, total: 0 };
+          return (
+            <li key={sp.id} className="sprint-row">
+              <input
+                className="epic-name"
+                defaultValue={sp.name}
+                onBlur={(e) =>
+                  e.target.value.trim() &&
+                  e.target.value !== sp.name &&
+                  update(sp, { name: e.target.value })
+                }
+              />
+              <span className="sprint-dates">{fmtRange(sp.starts_on, sp.ends_on)}</span>
+              <select
+                className="epic-status"
+                value={sp.status}
+                onChange={(e) => update(sp, { status: e.target.value })}
+              >
+                {SPRINT_STATUS.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              {onOpen && (
+                <>
+                  <ProgressBar c={c} color="var(--accent)" />
+                  <span className="row-count">
+                    {c.done}/{c.total}
+                  </span>
+                  <button
+                    className="ghost open-btn"
+                    title="Open this sprint on the board"
+                    onClick={() => onOpen(sp.id)}
+                  >
+                    Open <Icon name="chevronRight" size={13} />
+                  </button>
+                </>
+              )}
+              <button className="ghost chip-x" title="Delete sprint" onClick={() => remove(sp)}>
+                <Icon name="trash" size={14} />
+              </button>
+            </li>
+          );
+        })}
+        {sprints.length === 0 && (
+          <li className="faint">No sprints yet — this space runs as plain kanban.</li>
+        )}
+      </ul>
+
+      <form onSubmit={create} className="sprint-create">
+        <input
+          placeholder="New sprint name…"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <input
+          type="date"
+          value={starts}
+          onChange={(e) => setStarts(e.target.value)}
+          title="Start date"
+        />
+        <input
+          type="date"
+          value={ends}
+          onChange={(e) => setEnds(e.target.value)}
+          title="End date"
+        />
+        <button type="submit">
+          <Icon name="plus" size={14} /> Add sprint
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function ColorDots({
+  value,
+  onPick,
+}: {
+  value: string;
+  onPick: (c: string) => void;
+}) {
+  return (
+    <span className="color-dots">
+      {COLOR_KEYS.map((k) => (
+        <button
+          key={k}
+          type="button"
+          className={"color-dot" + (k === value ? " on" : "")}
+          style={{ background: EPIC_COLORS[k].solid }}
+          title={k}
+          onClick={() => onPick(k)}
+        />
+      ))}
+    </span>
+  );
+}

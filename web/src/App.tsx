@@ -1,24 +1,20 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {
-  DndContext,
-  useDraggable,
-  useDroppable,
-  type DragEndEvent,
-} from "@dnd-kit/core";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
 import { Icon } from "./icons";
 import { useToast } from "./toast";
 import { PageEditor } from "./editor";
+import { Board, SpaceOverview } from "./board";
+import { RoadmapView } from "./roadmap";
+import { msg, initialsOf } from "./util";
 
 type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
 type Auth = components["schemas"]["AuthResponse"];
 type Member = components["schemas"]["Member"];
 type GrantRow = components["schemas"]["GrantRow"];
-type Card = components["schemas"]["Card"];
 type Comment = components["schemas"]["Comment"];
 type Attachment = components["schemas"]["Attachment"];
 type EmailSettings = components["schemas"]["EmailSettings"];
@@ -93,12 +89,6 @@ function AuthShell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
-}
-
-function initialsOf(s: string): string {
-  const parts = s.trim().split(/[\s@._-]+/).filter(Boolean);
-  if (parts.length === 0) return "U";
-  return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
 function AcceptInvite({
@@ -325,7 +315,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     loadSpaces();
   }
 
-  const [view, setView] = useState<"home" | "settings">("home");
+  const [view, setView] = useState<"home" | "settings" | "roadmap">("home");
   const [meName, setMeName] = useState("");
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -392,6 +382,18 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           />
         </form>
         <nav className="side-nav">
+          <button
+            className={"side-item" + (view === "roadmap" ? " active" : "")}
+            onClick={() => {
+              setSelected(null);
+              setView("roadmap");
+            }}
+          >
+            <span className="side-item-ic">
+              <Icon name="target" size={15} />
+            </span>
+            <span className="side-item-tx">Roadmap</span>
+          </button>
           <div className="side-label">Spaces</div>
           {spaces.map((s) => (
             <button
@@ -456,6 +458,20 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
               loadSpaces();
             }}
           />
+        ) : view === "roadmap" ? (
+          <>
+            <div className="topbar">
+              <span className="crumb">
+                <b>Roadmap</b>
+              </span>
+            </div>
+            <RoadmapView
+              onOpenSpace={(id) => {
+                const s = spaces.find((sp) => sp.id === id);
+                if (s) openSpace(s);
+              }}
+            />
+          </>
         ) : view === "settings" ? (
           <>
             <div className="topbar">
@@ -871,6 +887,11 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   const [addingPage, setAddingPage] = useState(false);
   const [isPrivate, setIsPrivate] = useState(space.is_private);
   const [err, setErr] = useState<string | null>(null);
+  // null = the space overview; an object = the board (optionally pre-filtered).
+  const [boardMode, setBoardMode] = useState<{
+    epic?: string;
+    sprint?: string;
+  } | null>(null);
 
   async function togglePrivacy() {
     const { data, error } = await api.PUT("/v1/spaces/{space_id}/privacy", {
@@ -929,6 +950,44 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
     );
   }
 
+  if (boardMode) {
+    return (
+      <>
+        <div className="topbar">
+          <button
+            className="btn-icon"
+            onClick={() => setBoardMode(null)}
+            title="Back to space overview"
+          >
+            <Icon name="back" size={16} />
+          </button>
+          <span className="crumb">
+            <span style={{ cursor: "pointer" }} onClick={onBack}>
+              Spaces
+            </span>
+            <span className="sep">
+              <Icon name="chevronRight" size={14} />
+            </span>
+            <span style={{ cursor: "pointer" }} onClick={() => setBoardMode(null)}>
+              {space.name}
+            </span>
+            <span className="sep">
+              <Icon name="chevronRight" size={14} />
+            </span>
+            <b>Board</b>
+          </span>
+        </div>
+        <div className="content wide">
+          <Board
+            spaceId={space.id}
+            initialEpic={boardMode.epic}
+            initialSprint={boardMode.sprint}
+          />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="topbar">
@@ -954,6 +1013,9 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
               {isPrivate ? "Restricted" : "Open"}
             </span>
             <div className="head-actions">
+              <button onClick={() => setBoardMode({})}>
+                <Icon name="grid" size={15} /> Open board
+              </button>
               <button className="ghost" onClick={togglePrivacy}>
                 <Icon name={isPrivate ? "unlock" : "lock"} size={15} />
                 {isPrivate ? "Make open" : "Make restricted"}
@@ -967,12 +1029,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
           </div>
         </div>
 
-        <div className="section">
-          <div className="section-head">
-            <h2>Board</h2>
-          </div>
-          <Board spaceId={space.id} />
-        </div>
+        <SpaceOverview spaceId={space.id} onOpenBoard={(f) => setBoardMode(f)} />
 
         <div className="section">
           <div className="section-head">
@@ -1333,154 +1390,6 @@ function SharePanel({
         <button type="submit">Grant</button>
       </form>
       {err && <div className="err">{err}</div>}
-    </div>
-  );
-}
-
-const COLUMNS: { key: string; label: string }[] = [
-  { key: "todo", label: "To do" },
-  { key: "doing", label: "Doing" },
-  { key: "done", label: "Done" },
-];
-
-function Board({ spaceId }: { spaceId: string }) {
-  const [cards, setCards] = useState<Card[]>([]);
-  const [title, setTitle] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-
-  async function load() {
-    const { data, error } = await api.GET("/v1/spaces/{space_id}/cards", {
-      params: { path: { space_id: spaceId } },
-    });
-    if (data) setCards(data);
-    else setErr(msg(error));
-  }
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spaceId]);
-
-  async function addCard(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    const { error } = await api.POST("/v1/spaces/{space_id}/cards", {
-      params: { path: { space_id: spaceId } },
-      body: { title },
-    });
-    if (error) setErr(msg(error));
-    else {
-      setTitle("");
-      load();
-    }
-  }
-
-  async function onDragEnd(ev: DragEndEvent) {
-    const cardId = String(ev.active.id);
-    const toStatus = ev.over ? String(ev.over.id) : undefined;
-    const card = cards.find((c) => c.id === cardId);
-    if (!toStatus || !card || card.status === toStatus) return;
-    const maxPos = Math.max(
-      0,
-      ...cards.filter((c) => c.status === toStatus).map((c) => c.position),
-    );
-    setCards((cs) => cs.map((c) => (c.id === cardId ? { ...c, status: toStatus } : c)));
-    await api.PUT("/v1/cards/{card_id}", {
-      params: { path: { card_id: cardId } },
-      body: { title: card.title, status: toStatus, position: maxPos + 1 },
-    });
-    load();
-  }
-
-  async function del(id: string) {
-    await api.DELETE("/v1/cards/{card_id}", { params: { path: { card_id: id } } });
-    load();
-  }
-
-  return (
-    <div className="board-wrap">
-      <form onSubmit={addCard} className="row board-add">
-        <div style={{ flex: 1 }}>
-          <input
-            placeholder="Add a card…"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
-        <button type="submit">
-          <Icon name="plus" size={15} /> Add
-        </button>
-      </form>
-      <DndContext onDragEnd={onDragEnd}>
-        <div className="board">
-          {COLUMNS.map((col) => {
-            const items = cards.filter((c) => c.status === col.key);
-            return (
-              <Column
-                key={col.key}
-                id={col.key}
-                label={col.label}
-                count={items.length}
-              >
-                {items.map((c) => (
-                  <CardChip key={c.id} card={c} onDelete={() => del(c.id)} />
-                ))}
-                {items.length === 0 && (
-                  <div
-                    className="faint"
-                    style={{ fontSize: 12.5, padding: "4px 2px" }}
-                  >
-                    Drop cards here
-                  </div>
-                )}
-              </Column>
-            );
-          })}
-        </div>
-      </DndContext>
-      {err && <div className="err">{err}</div>}
-    </div>
-  );
-}
-
-function Column({
-  id,
-  label,
-  count,
-  children,
-}: {
-  id: string;
-  label: string;
-  count: number;
-  children: ReactNode;
-}) {
-  const { setNodeRef, isOver } = useDroppable({ id });
-  return (
-    <div ref={setNodeRef} className={"column" + (isOver ? " over" : "")}>
-      <div className="column-head">
-        <h3>{label}</h3>
-        <span className="col-count">{count}</span>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function CardChip({ card, onDelete }: { card: Card; onDelete: () => void }) {
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: card.id });
-  const style = transform
-    ? { transform: `translate(${transform.x}px, ${transform.y}px)` }
-    : undefined;
-  return (
-    <div ref={setNodeRef} style={style} className="chip" {...listeners} {...attributes}>
-      <span>{card.title}</span>
-      <button
-        className="ghost chip-x"
-        title="Delete card"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={onDelete}
-      >
-        <Icon name="close" size={14} />
-      </button>
     </div>
   );
 }
@@ -2007,9 +1916,3 @@ function GroupsPanel() {
   );
 }
 
-function msg(error: unknown): string {
-  if (error && typeof error === "object" && "error" in error) {
-    return String((error as { error: unknown }).error);
-  }
-  return "Something went wrong";
-}

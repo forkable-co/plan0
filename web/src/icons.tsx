@@ -42,7 +42,10 @@ export type IconName =
   | "link"
   | "image"
   | "minus"
-  | "eraser";
+  | "eraser"
+  | "calendar"
+  | "target"
+  | "flag";
 
 const PATHS: Record<IconName, ReactNode> = {
   search: (
@@ -226,6 +229,24 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   minus: <path d="M5 12h14" />,
+  calendar: (
+    <>
+      <rect x="3" y="4.5" width="18" height="16" rx="2" />
+      <path d="M3 9h18M8 2.5v4M16 2.5v4" />
+    </>
+  ),
+  target: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M4 22V4a1 1 0 0 1 .5-.9c3-1.7 6-.3 9 0 2 .2 3.4-.1 4.6-.7a.8.8 0 0 1 1.2.7v8.3a1 1 0 0 1-.5.9c-1.4.8-3 1-5.3.7-3-.3-6-1.7-9 0" />
+    </>
+  ),
   eraser: (
     <>
       <path d="M7 21H3M20 21 9 10l-5 5a2 2 0 0 0 0 3l3 3h6l7-7a2 2 0 0 0 0-3l-4-4a2 2 0 0 0-3 0l-4 4" />
