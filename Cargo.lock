@@ -1980,6 +1980,7 @@ dependencies = [
  "uuid",
  "zero-auth",
  "zero-command",
+ "zero-http",
  "zero-tenant",
 ]
 
@@ -3950,7 +3951,7 @@ dependencies = [
 [[package]]
 name = "zero-auth"
 version = "0.1.0"
-source = "git+https://github.com/forkable-co/0-libs?rev=9ed3b5fb72b7bc00cec7a9fe3687924ece975508#9ed3b5fb72b7bc00cec7a9fe3687924ece975508"
+source = "git+https://github.com/forkable-co/0-libs?rev=176972a5f1b1379f2544ec752bcb4e28f89f7589#176972a5f1b1379f2544ec752bcb4e28f89f7589"
 dependencies = [
  "argon2",
  "password-hash",
@@ -3963,7 +3964,7 @@ dependencies = [
 [[package]]
 name = "zero-command"
 version = "0.1.0"
-source = "git+https://github.com/forkable-co/0-libs?rev=9ed3b5fb72b7bc00cec7a9fe3687924ece975508#9ed3b5fb72b7bc00cec7a9fe3687924ece975508"
+source = "git+https://github.com/forkable-co/0-libs?rev=176972a5f1b1379f2544ec752bcb4e28f89f7589#176972a5f1b1379f2544ec752bcb4e28f89f7589"
 dependencies = [
  "async-trait",
  "serde",
@@ -3972,9 +3973,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "zero-http"
+version = "0.1.0"
+source = "git+https://github.com/forkable-co/0-libs?rev=176972a5f1b1379f2544ec752bcb4e28f89f7589#176972a5f1b1379f2544ec752bcb4e28f89f7589"
+dependencies = [
+ "anyhow",
+ "axum",
+ "serde_json",
+ "sqlx",
+ "tracing",
+]
+
+[[package]]
 name = "zero-tenant"
 version = "0.1.0"
-source = "git+https://github.com/forkable-co/0-libs?rev=9ed3b5fb72b7bc00cec7a9fe3687924ece975508#9ed3b5fb72b7bc00cec7a9fe3687924ece975508"
+source = "git+https://github.com/forkable-co/0-libs?rev=176972a5f1b1379f2544ec752bcb4e28f89f7589#176972a5f1b1379f2544ec752bcb4e28f89f7589"
 dependencies = [
  "sqlx",
  "uuid",
