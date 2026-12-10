@@ -48,9 +48,9 @@ pub async fn list_comments(
         return Err(AppError::Forbidden);
     }
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
-    let comments = sqlx::query_as::<_, Comment>(&format!(
+    let comments = sqlx::query_as::<_, Comment>(sqlx::AssertSqlSafe(format!(
         "{LIST_SQL} where c.page_id = $1 order by c.created_at"
-    ))
+    )))
     .bind(page_id)
     .fetch_all(&mut *tx)
     .await?;
@@ -83,7 +83,7 @@ pub async fn create_comment(
     .bind(&req.body)
     .fetch_one(&mut *tx)
     .await?;
-    let comment = sqlx::query_as::<_, Comment>(&format!("{LIST_SQL} where c.id = $1"))
+    let comment = sqlx::query_as::<_, Comment>(sqlx::AssertSqlSafe(format!("{LIST_SQL} where c.id = $1")))
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
