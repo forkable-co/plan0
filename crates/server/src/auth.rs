@@ -25,24 +25,68 @@ pub struct CurrentUser {
     pub tenant_id: Uuid,
 }
 
+/// How much authority a caller's credential carries. An interactive session is
+/// always [`AuthScope::Write`] (the human has full authority); an API token
+/// carries the scope it was granted, so a read-only token cannot mutate.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AuthScope {
+    Read,
+    Write,
+}
+
+impl AuthScope {
+    pub fn can_write(self) -> bool {
+        matches!(self, AuthScope::Write)
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AuthScope::Read => "read",
+            AuthScope::Write => "write",
+        }
+    }
+    /// Parse a stored scope tag; unknown tags are `None` (callers fail-closed).
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "read" => Some(AuthScope::Read),
+            "write" => Some(AuthScope::Write),
+            _ => None,
+        }
+    }
+}
+
+/// A bearer-token identity: who, and what they may do.
+#[derive(Clone, Copy)]
+pub struct BearerIdentity {
+    pub user: CurrentUser,
+    pub scope: AuthScope,
+}
+
 tokio::task_local! {
     /// Identity resolved from an `Authorization: Bearer` API token by the
     /// bearer-auth middleware, scoped to the current request. `require_user`
     /// falls back to this when there is no session. Unset for session requests.
-    pub static BEARER_USER: Option<CurrentUser>;
+    pub static BEARER_USER: Option<BearerIdentity>;
 }
 
 /// Require an authenticated caller: a logged-in session, or a valid API token
 /// (resolved into [`BEARER_USER`] by the middleware). Otherwise `401`.
 pub async fn require_user(session: &Session) -> Result<CurrentUser, AppError> {
+    require_user_scoped(session).await.map(|(u, _)| u)
+}
+
+/// Like [`require_user`], but also returns the caller's [`AuthScope`]. A session
+/// is full authority ([`AuthScope::Write`]); a token carries its granted scope.
+/// Used by surfaces that must gate writes on the credential itself (e.g. MCP).
+pub async fn require_user_scoped(session: &Session) -> Result<(CurrentUser, AuthScope), AppError> {
     let user_id: Option<Uuid> = session.get(K_UID).await.unwrap_or(None);
     let tenant_id: Option<Uuid> = session.get(K_TID).await.unwrap_or(None);
     if let (Some(user_id), Some(tenant_id)) = (user_id, tenant_id) {
-        return Ok(CurrentUser { user_id, tenant_id });
+        // An interactive session is the human acting directly — full authority.
+        return Ok((CurrentUser { user_id, tenant_id }, AuthScope::Write));
     }
     // No session — fall back to a bearer-token identity if one was resolved.
-    if let Ok(Some(cu)) = BEARER_USER.try_with(|cu| *cu) {
-        return Ok(cu);
+    if let Ok(Some(b)) = BEARER_USER.try_with(|b| *b) {
+        return Ok((b.user, b.scope));
     }
     Err(AppError::Unauthorized)
 }

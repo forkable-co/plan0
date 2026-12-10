@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tower_sessions::Session;
@@ -18,7 +17,7 @@ use uuid::Uuid;
 use zero_command::{Command, CommandError, CommandMeta, Registry};
 
 use crate::AppState;
-use crate::auth::{CurrentUser, require_user};
+use crate::auth::{CurrentUser, require_user_scoped};
 use crate::cards::{CreateCard, UpdateCard, create_card_core, delete_card_core, list_cards_core, update_card_core};
 use crate::epics::{CreateEpic, UpdateEpic, create_epic_core, delete_epic_core, list_epics_core, update_epic_core};
 use crate::programmes::{CreateProgramme, UpdateProgramme, create_programme_core, delete_programme_core, list_programmes_core, update_programme_core};
@@ -381,20 +380,17 @@ pub fn registry() -> Registry<CmdCtx> {
 }
 
 /// MCP endpoint (Streamable-HTTP style, request/response). One JSON-RPC message in, one out. The caller
-/// must be authenticated (session or `Authorization: Bearer` API token); writes require an explicit
-/// `X-MCP-Scope: write` header, so a read-only agent cannot mutate even if it knows a command id.
+/// must be authenticated (session or `Authorization: Bearer` API token). Write capability is the
+/// credential's own: an interactive session has full authority, while an API token writes only if it was
+/// granted `write` scope — so a read-only agent cannot mutate even if it knows a command id, and cannot
+/// grant itself write access (there is no client-supplied scope to spoof).
 pub async fn mcp_endpoint(
     State(state): State<AppState>,
     session: Session,
-    headers: HeaderMap,
     Json(req): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
-    let user = require_user(&session).await?;
-    let allow_writes = headers
-        .get("x-mcp-scope")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.eq_ignore_ascii_case("write"))
-        .unwrap_or(false);
+    let (user, scope) = require_user_scoped(&session).await?;
+    let allow_writes = scope.can_write();
     let reg = registry();
     let ctx = CmdCtx { state: state.clone(), user };
     let info = zero_command::mcp::ServerInfo { name: "plan0", version: env!("CARGO_PKG_VERSION") };

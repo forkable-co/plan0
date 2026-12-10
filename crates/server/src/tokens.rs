@@ -5,16 +5,16 @@
 
 use axum::Json;
 use axum::extract::{Path, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use tower_sessions::Session;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{BEARER_USER, CurrentUser, require_user};
+use crate::auth::{AuthScope, BEARER_USER, BearerIdentity, CurrentUser, require_user};
 use crate::error::AppError;
 
 /// SHA-256 of the token, hex-encoded — what we store and look up by (shared `zero-auth`).
@@ -28,9 +28,10 @@ fn bearer_token(headers: &HeaderMap) -> Option<String> {
     v.strip_prefix("Bearer ").map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
 }
 
-/// Resolve a raw token to its owner, updating last-used. Returns None if the
-/// token is unknown or expired.
-async fn resolve(state: &AppState, token: &str) -> Option<CurrentUser> {
+/// Resolve a raw token to its owner and granted scope, updating last-used.
+/// Returns None if the token is unknown or expired (or carries an unknown
+/// scope, which fails closed).
+async fn resolve(state: &AppState, token: &str) -> Option<BearerIdentity> {
     let hash = token_hash(token);
     let mut tx = state.pool.begin().await.ok()?;
     sqlx::query("select set_config('app.api_token', $1, true)")
@@ -38,35 +39,56 @@ async fn resolve(state: &AppState, token: &str) -> Option<CurrentUser> {
         .execute(&mut *tx)
         .await
         .ok()?;
-    let row: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "select user_id, tenant_id from api_tokens \
+    let row: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+        "select user_id, tenant_id, scope from api_tokens \
          where token_hash = $1 and (expires_at is null or expires_at > now())",
     )
     .bind(&hash)
     .fetch_optional(&mut *tx)
     .await
     .ok()?;
-    if let Some((user_id, tenant_id)) = row {
+    if let Some((user_id, tenant_id, scope)) = row {
+        let scope = AuthScope::parse(&scope)?; // unknown scope → deny
         let _ = sqlx::query("update api_tokens set last_used_at = now() where token_hash = $1")
             .bind(&hash)
             .execute(&mut *tx)
             .await;
         tx.commit().await.ok()?;
-        Some(CurrentUser { user_id, tenant_id })
+        Some(BearerIdentity { user: CurrentUser { user_id, tenant_id }, scope })
     } else {
         let _ = tx.commit().await;
         None
     }
 }
 
+/// Does this HTTP method change state? GET/HEAD/OPTIONS are safe; everything
+/// else is treated as a write.
+fn is_mutating(method: &Method) -> bool {
+    !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
+}
+
 /// Middleware: if the request carries a valid API token, make its identity
 /// available to `require_user` for the duration of the request. Session
 /// requests pass through untouched (no Authorization header → no lookup).
+///
+/// A **read**-scoped token may not perform state-changing requests: a mutating
+/// method is rejected `403` here, so read tokens are read-only across the whole
+/// REST surface, not just where a handler remembers to check. The `/v1/mcp`
+/// endpoint is exempt because it multiplexes reads and writes over one POST and
+/// enforces write scope per-command itself (never more permissively than this).
 pub async fn bearer_auth(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let ident = match bearer_token(req.headers()) {
         Some(tok) => resolve(&state, &tok).await,
         None => None,
     };
+    if let Some(b) = ident {
+        if b.scope == AuthScope::Read
+            && is_mutating(req.method())
+            && req.uri().path() != "/v1/mcp"
+        {
+            return AppError::Forbidden.into_response();
+        }
+    }
     BEARER_USER.scope(ident, next.run(req)).await
 }
 
@@ -76,6 +98,10 @@ pub struct CreateToken {
     /// Optional lifetime in days; omitted means the token never expires.
     #[serde(default)]
     expires_in_days: Option<i64>,
+    /// Write capability: `"read"` (default, least privilege) or `"write"`. A
+    /// read token cannot mutate anything, over REST or the MCP surface.
+    #[serde(default)]
+    scope: Option<String>,
 }
 
 /// Returned once, on creation — the only time the raw `token` is revealed.
@@ -86,6 +112,7 @@ pub struct TokenCreated {
     prefix: String,
     /// The secret. Store it now; it is not retrievable later.
     token: String,
+    scope: String,
     created_at: String,
     expires_at: Option<String>,
 }
@@ -95,6 +122,7 @@ pub struct TokenInfo {
     id: Uuid,
     name: String,
     prefix: String,
+    scope: String,
     created_at: String,
     last_used_at: Option<String>,
     expires_at: Option<String>,
@@ -113,6 +141,11 @@ pub async fn create_token(
     if name.is_empty() {
         return Err(AppError::BadRequest("token name is required"));
     }
+    let scope = match req.scope.as_deref() {
+        None | Some("read") => AuthScope::Read,
+        Some("write") => AuthScope::Write,
+        Some(_) => return Err(AppError::BadRequest("scope must be 'read' or 'write'")),
+    };
 
     let minted = zero_auth::generate_token("plan0_");
     let (token, hash, prefix) = (minted.raw, minted.hash, minted.prefix);
@@ -120,9 +153,9 @@ pub async fn create_token(
 
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let (id, created_at, expires_at): (Uuid, String, Option<String>) = sqlx::query_as(
-        "insert into api_tokens (tenant_id, user_id, name, token_hash, prefix, expires_at) \
-         values ($1, $2, $3, $4, $5, case when $6::bigint is null then null \
-                 else now() + ($6 || ' days')::interval end) \
+        "insert into api_tokens (tenant_id, user_id, name, token_hash, prefix, scope, expires_at) \
+         values ($1, $2, $3, $4, $5, $6, case when $7::bigint is null then null \
+                 else now() + ($7 || ' days')::interval end) \
          returning id, to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF'), \
            to_char(expires_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF')",
     )
@@ -131,6 +164,7 @@ pub async fn create_token(
     .bind(&name)
     .bind(&hash)
     .bind(&prefix)
+    .bind(scope.as_str())
     .bind(days)
     .fetch_one(&mut *tx)
     .await?;
@@ -138,7 +172,15 @@ pub async fn create_token(
 
     Ok((
         StatusCode::CREATED,
-        Json(TokenCreated { id, name, prefix, token, created_at, expires_at }),
+        Json(TokenCreated {
+            id,
+            name,
+            prefix,
+            token,
+            scope: scope.as_str().to_string(),
+            created_at,
+            expires_at,
+        }),
     ))
 }
 
@@ -152,7 +194,7 @@ pub async fn list_tokens(
     let u = require_user(&session).await?;
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let rows = sqlx::query_as::<_, TokenInfo>(
-        "select id, name, prefix, \
+        "select id, name, prefix, scope, \
            to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF') as created_at, \
            to_char(last_used_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF') as last_used_at, \
            to_char(expires_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF') as expires_at \
