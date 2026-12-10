@@ -1,16 +1,17 @@
 //! Postgres-backed authorization: loads a tenant's relationship tuples (under
-//! row-level security) and evaluates them with the pure [`Engine`].
+//! row-level security) into a `zero_authz::MemStore` and evaluates them with the
+//! shared `zero_authz::Engine` and plan0's [`Plan0Policy`].
 //!
-//! This prototype loads a tenant's tuples per check; a production version would
-//! push the walk into SQL (recursive CTE) and/or cache. Correctness lives in the
-//! engine and its tests; this adapter only maps rows → tuples.
-
-use std::collections::HashSet;
+//! This loads a tenant's tuples per check; a production version would push the
+//! walk into SQL (recursive CTE) and/or cache. Correctness lives in the engine
+//! and its tests (`zero-authz`); this adapter only maps rows → tuples and plan0's
+//! object model → the engine's string-typed object refs.
 
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
+use zero_authz::{Engine, MemStore, ObjectRef as ZRef, Subject, Tuple};
 
-use crate::authz::{Engine, MemStore, ObjType, ObjectRef, Subject, Tuple};
+use crate::authz::{ObjType, ObjectRef, Plan0Policy};
 
 #[derive(Clone)]
 pub struct PgAuthz {
@@ -31,7 +32,8 @@ impl PgAuthz {
         object: ObjectRef,
     ) -> anyhow::Result<bool> {
         let store = self.load_tenant(tenant).await?;
-        Ok(Engine::new(store).check(tenant, subject, permission, object))
+        let engine = Engine::new(store, Plan0Policy);
+        Ok(engine.check(tenant, subject, permission, &ZRef::new(object.typ.as_str(), object.id)))
     }
 
     /// Load every relationship tuple for a tenant into a [`MemStore`]. The query
@@ -51,16 +53,15 @@ impl PgAuthz {
         .fetch_all(&mut *tx)
         .await?;
 
-        // Pages and spaces marked private: their view/edit no longer inherit
-        // from the parent's view/edit (only from its manage). Ids are globally
-        // unique, so one set keyed by id serves both types.
+        // Pages and spaces marked private: their view/edit no longer inherit from
+        // the parent's view/edit (only from its manage). Tagged with their type
+        // so the flag lands on the right object ref.
         let private_rows = sqlx::query(
-            "select id from pages where is_private = true \
-             union all select id from spaces where is_private = true",
+            "select id, 'page' as object_type from pages where is_private = true \
+             union all select id, 'space' as object_type from spaces where is_private = true",
         )
         .fetch_all(&mut *tx)
         .await?;
-        let private: HashSet<Uuid> = private_rows.iter().map(|r| r.get("id")).collect();
 
         tx.commit().await?;
 
@@ -70,7 +71,7 @@ impl PgAuthz {
             let Some(otyp) = ObjType::from_tag(&object_type) else {
                 continue; // unknown type: ignore rather than trust
             };
-            let object = ObjectRef::new(otyp, row.get("object_id"));
+            let object = ZRef::new(otyp.as_str(), row.get("object_id"));
             let relation: String = row.get("relation");
             let subject_type: String = row.get("subject_type");
             let subject_id: Uuid = row.get("subject_id");
@@ -79,7 +80,7 @@ impl PgAuthz {
             let subject = if subject_type == "user" {
                 Subject::User(subject_id)
             } else if let Some(styp) = ObjType::from_tag(&subject_type) {
-                let sobj = ObjectRef::new(styp, subject_id);
+                let sobj = ZRef::new(styp.as_str(), subject_id);
                 if subject_relation.is_empty() {
                     Subject::Object(sobj)
                 } else {
@@ -91,14 +92,20 @@ impl PgAuthz {
 
             tuples.push(Tuple { tenant, object, relation, subject });
         }
-        Ok(MemStore::with_private(tuples, private))
+
+        let mut store = MemStore::with(tuples);
+        for row in private_rows {
+            let id: Uuid = row.get("id");
+            let typ: String = row.get("object_type");
+            store.set_flag(ZRef::new(typ, id), "private");
+        }
+        Ok(store)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::authz::ObjType::*;
 
     // Integration test — needs a running Postgres via DATABASE_URL. Ignored by
     // default so `cargo test` stays DB-free; run with:
@@ -113,8 +120,8 @@ mod tests {
         sqlx::migrate!("./migrations").run(&pool).await?;
 
         let tenant = Uuid::new_v4();
-        let org = ObjectRef::new(Org, Uuid::new_v4());
-        let space = ObjectRef::new(Space, Uuid::new_v4());
+        let org = ObjectRef::new(ObjType::Org, Uuid::new_v4());
+        let space = ObjectRef::new(ObjType::Space, Uuid::new_v4());
         let alice = Uuid::new_v4();
         let frank = Uuid::new_v4();
 

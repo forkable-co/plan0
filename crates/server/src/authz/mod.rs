@@ -1,23 +1,28 @@
 //! Authorization — the product's core differentiator.
 //!
-//! A small Zanzibar-style ReBAC engine: permissions are unions of direct
+//! A small Zanzibar-style ReBAC model: permissions are unions of direct
 //! relations plus inheritance through a tupleset relation (`parent`) to a parent
 //! object's permission. Relations can be granted to a user directly or to a
 //! group (`group#member`), covering teams and scoped guest access.
 //!
-//! - [`engine`] is the pure, unit-tested check algorithm over a [`TupleStore`].
-//! - [`MemStore`] is the in-memory reference store (tests, small sets).
-//! - [`pg`] is the Postgres adapter ([`PgAuthz`]): it loads a tenant's tuples
-//!   (under row-level security) and evaluates them with the same engine. A
-//!   future SpiceDB-backed adapter would expose the same `check` shape.
+//! The relationship *walk* is shared across the 0 suite in the `zero-authz`
+//! crate; this module holds what is plan0's own:
+//!
+//! - [`ObjType`] / [`ObjectRef`] — plan0's object model (Org/Space/Page/Group),
+//!   used throughout the handlers.
+//! - [`policy`] — [`Plan0Policy`], plan0's schema: which relations grant which
+//!   permission on which type, and how permissions inherit (including the
+//!   privacy override). This is the ~60 lines the substrate never sees.
+//! - [`pg`] — the Postgres adapter ([`PgAuthz`]): loads a tenant's tuples (under
+//!   row-level security) into a `zero_authz::MemStore` and evaluates them with
+//!   `zero_authz::Engine` + [`Plan0Policy`]. A future SpiceDB-backed adapter
+//!   would expose the same `check` shape.
 
-mod engine;
-mod model;
 pub mod pg;
+mod policy;
 
-#[allow(unused_imports)] // module's public surface; some used only by tests
-pub use engine::{Engine, MemStore, Subject, Tuple, TupleStore};
 pub use pg::PgAuthz;
+pub use policy::Plan0Policy;
 
 use uuid::Uuid;
 
@@ -31,7 +36,6 @@ pub enum ObjType {
 }
 
 impl ObjType {
-    #[allow(dead_code)] // used when writing tuples (forthcoming)
     pub fn as_str(self) -> &'static str {
         match self {
             ObjType::Org => "org",

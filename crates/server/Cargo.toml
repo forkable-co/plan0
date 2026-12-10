@@ -30,10 +30,11 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "5.5.0", features = ["uuid"] }
 uuid = { version = "1.26.1", features = ["v4", "serde"] }
 # Shared 0-suite plumbing (forkable-co/0-libs), pinned to one rev.
-zero-auth = { git = "https://github.com/forkable-co/0-libs", rev = "176972a5f1b1379f2544ec752bcb4e28f89f7589" }
-zero-command = { git = "https://github.com/forkable-co/0-libs", rev = "176972a5f1b1379f2544ec752bcb4e28f89f7589", features = ["mcp"] }
-zero-http = { git = "https://github.com/forkable-co/0-libs", rev = "176972a5f1b1379f2544ec752bcb4e28f89f7589" }
-zero-tenant = { git = "https://github.com/forkable-co/0-libs", rev = "176972a5f1b1379f2544ec752bcb4e28f89f7589" }
+zero-auth = { git = "https://github.com/forkable-co/0-libs", rev = "1373c491d95d01c5feece7db7e4c31a3bd0aa3f5" }
+zero-authz = { git = "https://github.com/forkable-co/0-libs", rev = "1373c491d95d01c5feece7db7e4c31a3bd0aa3f5" }
+zero-command = { git = "https://github.com/forkable-co/0-libs", rev = "1373c491d95d01c5feece7db7e4c31a3bd0aa3f5", features = ["mcp"] }
+zero-http = { git = "https://github.com/forkable-co/0-libs", rev = "1373c491d95d01c5feece7db7e4c31a3bd0aa3f5" }
+zero-tenant = { git = "https://github.com/forkable-co/0-libs", rev = "1373c491d95d01c5feece7db7e4c31a3bd0aa3f5" }
 
 [dev-dependencies]
 axum-test = "20.0.0"
