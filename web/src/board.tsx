@@ -1087,6 +1087,101 @@ export function SpaceOverview({
           onOpen={(id) => onOpenBoard({ sprint: id })}
         />
       </div>
+
+      <SprintHistory
+        sprints={sprints}
+        cards={cards}
+        onOpen={(id) => onOpenBoard({ sprint: id })}
+      />
+    </div>
+  );
+}
+
+// Past sprints with what they *delivered* (done cards keep their sprint tag, so
+// this is accurate even though incomplete cards were moved out on completion),
+// plus a velocity trend.
+function SprintHistory({
+  sprints,
+  cards,
+  onOpen,
+}: {
+  sprints: Sprint[];
+  cards: Card[];
+  onOpen: (id: string) => void;
+}) {
+  const done = sprints
+    .filter((s) => s.status === "completed")
+    .sort((a, b) => (a.ends_on ?? "").localeCompare(b.ends_on ?? ""));
+  if (done.length === 0) return null;
+
+  const rows = done.map((s) => {
+    const delivered = cards.filter((c) => c.sprint_id === s.id && c.status === "done");
+    return {
+      sprint: s,
+      cards: delivered.length,
+      pts: delivered.reduce((n, c) => n + (c.estimate ?? 0), 0),
+    };
+  });
+  const anyPts = rows.some((r) => r.pts > 0);
+  const metric = (r: (typeof rows)[number]) => (anyPts ? r.pts : r.cards);
+  const peak = Math.max(1, ...rows.map(metric));
+  const avg = Math.round(rows.reduce((n, r) => n + metric(r), 0) / rows.length);
+
+  return (
+    <div className="section">
+      <div className="epics-manager card">
+        <div className="em-head">
+          <h3>
+            <Icon name="calendar" size={15} /> Sprint history
+          </h3>
+          <span className="faint" style={{ fontSize: 12.5 }}>
+            velocity ~{avg} {anyPts ? "pts" : "cards"}/sprint
+          </span>
+        </div>
+
+        <div className="velocity-bars">
+          {rows.map((r) => (
+            <button
+              key={r.sprint.id}
+              className="vel-bar"
+              title={`${r.sprint.name}: ${metric(r)} ${anyPts ? "pts" : "cards"}`}
+              onClick={() => onOpen(r.sprint.id)}
+            >
+              <span className="vel-val">{metric(r)}</span>
+              <span className="vel-track">
+                <span
+                  className="vel-fill"
+                  style={{ height: `${Math.round((metric(r) / peak) * 96) + 4}px` }}
+                />
+              </span>
+              <span className="vel-label">{r.sprint.name}</span>
+            </button>
+          ))}
+        </div>
+
+        <ul className="epic-list">
+          {rows
+            .slice()
+            .reverse()
+            .map((r) => (
+              <li key={r.sprint.id} className="sprint-row">
+                <span className="epic-name" style={{ fontWeight: 600 }}>
+                  {r.sprint.name}
+                </span>
+                <span className="sprint-dates">
+                  {fmtRange(r.sprint.starts_on, r.sprint.ends_on)}
+                </span>
+                <span className="row-count" style={{ minWidth: 120 }}>
+                  {r.cards} card{r.cards === 1 ? "" : "s"}
+                  {anyPts ? ` · ${r.pts} pts` : ""} delivered
+                </span>
+                <button className="ghost open-btn" onClick={() => onOpen(r.sprint.id)}>
+                  Open <Icon name="chevronRight" size={13} />
+                </button>
+              </li>
+            ))}
+        </ul>
+      </div>
     </div>
   );
 }

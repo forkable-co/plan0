@@ -36,8 +36,10 @@ end-of-sprint ritual.
    cadence instead of hand-making each.
 7. [x] **Bulk sprint planning** — *med / med.* Done: select cards (hover checkbox)
    → a floating bar bulk-moves them to a sprint or the backlog in one action.
-8. [ ] **Sprint history / velocity view** — *med / med.* Past sprints with
-   completion % and a trend.
+8. [x] **Sprint history / velocity view** — *med / med.* Done: a Sprint history
+   section on the overview — a velocity bar chart + a list of completed sprints
+   with what each *delivered* (cards/points), each opening its board. (Reports
+   delivered work, since incomplete cards are moved out on completion.)
 9. [x] **Prioritized backlog** — *med / med.* Done: cards have a priority (none →
    urgent) with a coloured flag on the face; columns/backlog sort by priority then
    position. (Manual drag-ranking within a column is a later nicety.)
