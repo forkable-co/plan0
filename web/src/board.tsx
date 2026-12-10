@@ -27,6 +27,7 @@ type Programme = components["schemas"]["Programme"];
 type Member = components["schemas"]["Member"];
 type Label = components["schemas"]["Label"];
 type ChecklistItem = components["schemas"]["ChecklistItem"];
+type Burndown = components["schemas"]["Burndown"];
 
 const COLUMNS: { key: string; label: string }[] = [
   { key: "todo", label: "To do" },
@@ -200,6 +201,86 @@ function SprintHeader({
       </div>
       {sprint.goal && <div className="sh-goal">{sprint.goal}</div>}
       <SegBar seg={seg} big />
+    </div>
+  );
+}
+
+function BurndownChart({ data }: { data: Burndown }) {
+  const pts = data.points;
+  const fmtDay = (s?: string | null) =>
+    s
+      ? new Date(s + "T00:00:00").toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        })
+      : "";
+
+  if (pts.length === 0) {
+    return (
+      <div className="burndown-card card">
+        <div className="bd-head">
+          <Icon name="layout" size={14} /> Burndown
+        </div>
+        <div className="faint" style={{ fontSize: 13 }}>
+          No activity yet — the chart fills in as cards move during the sprint.
+        </div>
+      </div>
+    );
+  }
+
+  const usePts = pts[pts.length - 1].committed > 0;
+  const rem = (p: Burndown["points"][number]) => (usePts ? p.remaining : p.remaining_cards);
+  const cap = (p: Burndown["points"][number]) => (usePts ? p.committed : p.committed_cards);
+  const scope = Math.max(1, ...pts.map(cap));
+
+  const W = 640;
+  const H = 180;
+  const padL = 8;
+  const padR = 10;
+  const padT = 12;
+  const padB = 10;
+  const t0 = data.starts_on
+    ? Date.parse(data.starts_on + "T00:00:00")
+    : Date.parse(pts[0].at);
+  let t1 = data.ends_on
+    ? Date.parse(data.ends_on + "T23:59:59")
+    : Date.parse(pts[pts.length - 1].at);
+  if (t1 <= t0) t1 = t0 + 86_400_000;
+  const now = Date.now();
+  const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  const X = (t: number) => padL + ((clamp(t, t0, t1) - t0) / (t1 - t0)) * (W - padL - padR);
+  const Y = (v: number) => padT + (1 - v / scope) * (H - padT - padB);
+
+  // Actual line as a step (work drops at discrete event times), extended flat to
+  // "now" (or the sprint end).
+  let d = `M ${X(Date.parse(pts[0].at))} ${Y(rem(pts[0]))}`;
+  for (let i = 1; i < pts.length; i++) {
+    d += ` H ${X(Date.parse(pts[i].at))} V ${Y(rem(pts[i]))}`;
+  }
+  d += ` H ${X(Math.min(now, t1))}`;
+  const ideal = `M ${X(t0)} ${Y(scope)} L ${X(t1)} ${Y(0)}`;
+  const showNow = now >= t0 && now <= t1;
+
+  return (
+    <div className="burndown-card card">
+      <div className="bd-head">
+        <Icon name="layout" size={14} /> Burndown{" "}
+        <span className="faint">
+          · {usePts ? "points" : "cards"} · scope {scope}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="bd-svg" preserveAspectRatio="none">
+        <line x1={padL} y1={Y(0)} x2={W - padR} y2={Y(0)} className="bd-axis" />
+        {showNow && (
+          <line x1={X(now)} y1={padT} x2={X(now)} y2={Y(0)} className="bd-now" />
+        )}
+        <path d={ideal} className="bd-ideal" />
+        <path d={d} className="bd-actual" />
+      </svg>
+      <div className="bd-x">
+        <span>{fmtDay(data.starts_on) || "start"}</span>
+        <span>{fmtDay(data.ends_on) || "end"}</span>
+      </div>
     </div>
   );
 }
@@ -378,6 +459,7 @@ export function Board({
   const [grouped, setGrouped] = useState(false);
   const [openCard, setOpenCard] = useState<string | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [burndown, setBurndown] = useState<Burndown | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -579,6 +661,21 @@ export function Board({
     return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
   }, [sprints, cards]);
 
+  // Burndown is driven by the card-event log; refetch when the sprint or its
+  // cards change (a card move writes an event).
+  const selSprintId = selectedSprint?.id;
+  useEffect(() => {
+    if (!selSprintId) {
+      setBurndown(null);
+      return;
+    }
+    api
+      .GET("/v1/sprints/{sprint_id}/burndown", {
+        params: { path: { sprint_id: selSprintId } },
+      })
+      .then(({ data }) => setBurndown(data ?? null));
+  }, [selSprintId, cards]);
+
   const cardView = (c: Card) => (
     <CardChip
       key={c.id}
@@ -667,6 +764,8 @@ export function Board({
           onClose={() => setCompleteOpen(false)}
         />
       )}
+
+      {sprintView && burndown && <BurndownChart data={burndown} />}
 
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         {grouped && filterEpic === "all" ? (
