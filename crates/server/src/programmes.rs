@@ -97,34 +97,27 @@ async fn require_org(state: &AppState, u: &CurrentUser, perm: &str) -> Result<()
     }
 }
 
-#[utoipa::path(get, path = "/v1/programmes", tag = "programmes",
-    responses((status = 200, body = [Programme]), (status = 401), (status = 403)))]
-pub async fn list_programmes(
-    State(state): State<AppState>,
-    session: Session,
-) -> Result<Json<Vec<Programme>>, AppError> {
-    let u = require_user(&session).await?;
-    require_org(&state, &u, "view").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+/// List all programmes (requires org `view`). Shared by the REST handler and the command layer.
+pub(crate) async fn list_programmes_core(state: &AppState, user: CurrentUser) -> Result<Vec<Programme>, AppError> {
+    require_org(state, &user, "view").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
     let sql = format!("select {RETURNING} from programmes order by position, created_at");
     let rows = sqlx::query_as::<_, Programme>(sqlx::AssertSqlSafe(sql)).fetch_all(&mut *tx).await?;
     tx.commit().await?;
-    Ok(Json(rows))
+    Ok(rows)
 }
 
-#[utoipa::path(post, path = "/v1/programmes", request_body = CreateProgramme, tag = "programmes",
-    responses((status = 201, body = Programme), (status = 400), (status = 401), (status = 403)))]
-pub async fn create_programme(
-    State(state): State<AppState>,
-    session: Session,
-    Json(req): Json<CreateProgramme>,
-) -> Result<(StatusCode, Json<Programme>), AppError> {
+/// Create a programme (requires org `manage`). Shared by the REST handler and the command layer.
+pub(crate) async fn create_programme_core(
+    state: &AppState,
+    user: CurrentUser,
+    req: CreateProgramme,
+) -> Result<Programme, AppError> {
     if !valid_status(&req.status) {
         return Err(AppError::BadRequest("status must be planned, active or done"));
     }
-    let u = require_user(&session).await?;
-    require_org(&state, &u, "manage").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    require_org(state, &user, "manage").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
     let sql = format!(
         "insert into programmes \
            (tenant_id, name, description, color, status, starts_on, ends_on, position) \
@@ -133,7 +126,7 @@ pub async fn create_programme(
          returning {RETURNING}"
     );
     let row = sqlx::query_as::<_, Programme>(sqlx::AssertSqlSafe(sql))
-        .bind(u.tenant_id)
+        .bind(user.tenant_id)
         .bind(&req.name)
         .bind(&req.description)
         .bind(&req.color)
@@ -143,24 +136,21 @@ pub async fn create_programme(
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(row)))
+    Ok(row)
 }
 
-#[utoipa::path(put, path = "/v1/programmes/{programme_id}", request_body = UpdateProgramme,
-    tag = "programmes", params(("programme_id" = Uuid, Path, description = "Programme id")),
-    responses((status = 200, body = Programme), (status = 400), (status = 401), (status = 403), (status = 404)))]
-pub async fn update_programme(
-    State(state): State<AppState>,
-    session: Session,
-    Path(programme_id): Path<Uuid>,
-    Json(req): Json<UpdateProgramme>,
-) -> Result<Json<Programme>, AppError> {
+/// Update a programme (requires org `manage`). Shared by the REST handler and the command layer.
+pub(crate) async fn update_programme_core(
+    state: &AppState,
+    user: CurrentUser,
+    programme_id: Uuid,
+    req: UpdateProgramme,
+) -> Result<Programme, AppError> {
     if !valid_status(&req.status) {
         return Err(AppError::BadRequest("status must be planned, active or done"));
     }
-    let u = require_user(&session).await?;
-    require_org(&state, &u, "manage").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
+    require_org(state, &user, "manage").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
     let sql = format!(
         "update programmes set name = $1, description = $2, color = $3, status = $4, \
            starts_on = cast($5 as date), ends_on = cast($6 as date), position = $7 \
@@ -178,7 +168,54 @@ pub async fn update_programme(
         .fetch_optional(&mut *tx)
         .await?;
     tx.commit().await?;
-    row.map(Json).ok_or(AppError::NotFound)
+    row.ok_or(AppError::NotFound)
+}
+
+/// Delete a programme (requires org `manage`). Shared by the REST handler and the command layer.
+pub(crate) async fn delete_programme_core(
+    state: &AppState,
+    user: CurrentUser,
+    programme_id: Uuid,
+) -> Result<(), AppError> {
+    require_org(state, &user, "manage").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
+    sqlx::query("delete from programmes where id = $1").bind(programme_id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[utoipa::path(get, path = "/v1/programmes", tag = "programmes",
+    responses((status = 200, body = [Programme]), (status = 401), (status = 403)))]
+pub async fn list_programmes(
+    State(state): State<AppState>,
+    session: Session,
+) -> Result<Json<Vec<Programme>>, AppError> {
+    let u = require_user(&session).await?;
+    Ok(Json(list_programmes_core(&state, u).await?))
+}
+
+#[utoipa::path(post, path = "/v1/programmes", request_body = CreateProgramme, tag = "programmes",
+    responses((status = 201, body = Programme), (status = 400), (status = 401), (status = 403)))]
+pub async fn create_programme(
+    State(state): State<AppState>,
+    session: Session,
+    Json(req): Json<CreateProgramme>,
+) -> Result<(StatusCode, Json<Programme>), AppError> {
+    let u = require_user(&session).await?;
+    Ok((StatusCode::CREATED, Json(create_programme_core(&state, u, req).await?)))
+}
+
+#[utoipa::path(put, path = "/v1/programmes/{programme_id}", request_body = UpdateProgramme,
+    tag = "programmes", params(("programme_id" = Uuid, Path, description = "Programme id")),
+    responses((status = 200, body = Programme), (status = 400), (status = 401), (status = 403), (status = 404)))]
+pub async fn update_programme(
+    State(state): State<AppState>,
+    session: Session,
+    Path(programme_id): Path<Uuid>,
+    Json(req): Json<UpdateProgramme>,
+) -> Result<Json<Programme>, AppError> {
+    let u = require_user(&session).await?;
+    Ok(Json(update_programme_core(&state, u, programme_id, req).await?))
 }
 
 #[utoipa::path(delete, path = "/v1/programmes/{programme_id}", tag = "programmes",
@@ -191,13 +228,7 @@ pub async fn delete_programme(
 ) -> Result<StatusCode, AppError> {
     // Epics survive with programme_id nulled (FK on delete set null).
     let u = require_user(&session).await?;
-    require_org(&state, &u, "manage").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
-    sqlx::query("delete from programmes where id = $1")
-        .bind(programme_id)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
+    delete_programme_core(&state, u, programme_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

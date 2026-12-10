@@ -21,6 +21,8 @@ use crate::AppState;
 use crate::auth::{CurrentUser, require_user};
 use crate::cards::{CreateCard, UpdateCard, create_card_core, delete_card_core, list_cards_core, update_card_core};
 use crate::epics::{CreateEpic, UpdateEpic, create_epic_core, delete_epic_core, list_epics_core, update_epic_core};
+use crate::programmes::{CreateProgramme, UpdateProgramme, create_programme_core, delete_programme_core, list_programmes_core, update_programme_core};
+use crate::sprints::{CreateSprint, UpdateSprint, create_sprint_core, delete_sprint_core, list_sprints_core, update_sprint_core};
 use crate::error::AppError;
 
 /// What a command runs against: the shared app state and the authenticated caller.
@@ -84,6 +86,37 @@ struct EpicUpdateParams {
 #[derive(Deserialize)]
 struct EpicIdParams {
     epic_id: Uuid,
+}
+#[derive(Deserialize)]
+struct SprintCreateParams {
+    space_id: Uuid,
+    #[serde(flatten)]
+    sprint: CreateSprint,
+}
+#[derive(Deserialize)]
+struct SprintUpdateParams {
+    sprint_id: Uuid,
+    #[serde(flatten)]
+    sprint: UpdateSprint,
+}
+#[derive(Deserialize)]
+struct SprintIdParams {
+    sprint_id: Uuid,
+}
+#[derive(Deserialize)]
+struct ProgrammeCreateParams {
+    #[serde(flatten)]
+    programme: CreateProgramme,
+}
+#[derive(Deserialize)]
+struct ProgrammeUpdateParams {
+    programme_id: Uuid,
+    #[serde(flatten)]
+    programme: UpdateProgramme,
+}
+#[derive(Deserialize)]
+struct ProgrammeIdParams {
+    programme_id: Uuid,
 }
 
 struct CardList;
@@ -207,6 +240,123 @@ impl Command<CmdCtx> for EpicDelete {
     }
 }
 
+struct SprintList;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for SprintList {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "sprint.list", summary: "List the sprints in a space", params: "{ space_id }", writes: false }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: SpaceParams = params(p)?;
+        value(list_sprints_core(&ctx.state, ctx.user, p.space_id).await.map_err(cmd_err)?)
+    }
+}
+
+struct SprintCreate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for SprintCreate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "sprint.create",
+            summary: "Create a sprint in a space",
+            params: "{ space_id, name, goal?, status?, starts_on?, ends_on? }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: SprintCreateParams = params(p)?;
+        value(create_sprint_core(&ctx.state, ctx.user, p.space_id, p.sprint).await.map_err(cmd_err)?)
+    }
+}
+
+struct SprintUpdate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for SprintUpdate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "sprint.update",
+            summary: "Update a sprint (name, goal, dates, status)",
+            params: "{ sprint_id, name, goal, status, starts_on?, ends_on?, position }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: SprintUpdateParams = params(p)?;
+        value(update_sprint_core(&ctx.state, ctx.user, p.sprint_id, p.sprint).await.map_err(cmd_err)?)
+    }
+}
+
+struct SprintDelete;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for SprintDelete {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "sprint.delete", summary: "Delete a sprint", params: "{ sprint_id }", writes: true }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: SprintIdParams = params(p)?;
+        delete_sprint_core(&ctx.state, ctx.user, p.sprint_id).await.map_err(cmd_err)?;
+        Ok(json!({ "deleted": true }))
+    }
+}
+
+struct ProgrammeList;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for ProgrammeList {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "programme.list", summary: "List the tenant's programmes", params: "{}", writes: false }
+    }
+    async fn run(&self, ctx: &CmdCtx, _p: Value) -> Result<Value, CommandError> {
+        value(list_programmes_core(&ctx.state, ctx.user).await.map_err(cmd_err)?)
+    }
+}
+
+struct ProgrammeCreate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for ProgrammeCreate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "programme.create",
+            summary: "Create a tenant-level programme",
+            params: "{ name, description?, color?, status?, starts_on?, ends_on? }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: ProgrammeCreateParams = params(p)?;
+        value(create_programme_core(&ctx.state, ctx.user, p.programme).await.map_err(cmd_err)?)
+    }
+}
+
+struct ProgrammeUpdate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for ProgrammeUpdate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "programme.update",
+            summary: "Update a programme",
+            params: "{ programme_id, name, description, color, status, starts_on?, ends_on?, position }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: ProgrammeUpdateParams = params(p)?;
+        value(update_programme_core(&ctx.state, ctx.user, p.programme_id, p.programme).await.map_err(cmd_err)?)
+    }
+}
+
+struct ProgrammeDelete;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for ProgrammeDelete {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "programme.delete", summary: "Delete a programme", params: "{ programme_id }", writes: true }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: ProgrammeIdParams = params(p)?;
+        delete_programme_core(&ctx.state, ctx.user, p.programme_id).await.map_err(cmd_err)?;
+        Ok(json!({ "deleted": true }))
+    }
+}
+
 /// Build plan0's command registry. Adding a command here exposes it to the UI-equivalent automation
 /// surface and to MCP agents in one line.
 pub fn registry() -> Registry<CmdCtx> {
@@ -218,7 +368,15 @@ pub fn registry() -> Registry<CmdCtx> {
         .register(Arc::new(EpicList))
         .register(Arc::new(EpicCreate))
         .register(Arc::new(EpicUpdate))
-        .register(Arc::new(EpicDelete));
+        .register(Arc::new(EpicDelete))
+        .register(Arc::new(SprintList))
+        .register(Arc::new(SprintCreate))
+        .register(Arc::new(SprintUpdate))
+        .register(Arc::new(SprintDelete))
+        .register(Arc::new(ProgrammeList))
+        .register(Arc::new(ProgrammeCreate))
+        .register(Arc::new(ProgrammeUpdate))
+        .register(Arc::new(ProgrammeDelete));
     r
 }
 
