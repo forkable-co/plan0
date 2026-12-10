@@ -1008,6 +1008,28 @@ li.muted:hover { background: transparent; }
 .progress-bar.big { height: 9px; margin-bottom: 12px; }
 .progress-fill { display: block; height: 100%; border-radius: 20px; transition: width 0.3s ease; }
 
+/* Segmented progress: done (accent) + in-progress (amber); remainder = track */
+.progress-bar.seg { display: flex; }
+.progress-bar.seg .seg-done,
+.progress-bar.seg .seg-doing {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+.progress-bar.seg .seg-done { background: var(--accent); }
+.progress-bar.seg .seg-doing { background: #cf8a1a; }
+
+.current-badge {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-ink);
+  background: var(--accent-weak);
+  border-radius: 20px;
+  padding: 2px 8px;
+}
+
 .prog-epics { margin-top: 6px; }
 .prog-epic {
   display: flex;

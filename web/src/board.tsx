@@ -91,15 +91,57 @@ function dueMeta(due?: string | null, done?: boolean) {
   return { label, cls };
 }
 
-function SprintHeader({
-  sprint,
-  progress,
-}: {
-  sprint: Sprint;
-  progress: { done: number; total: number };
-}) {
+// A card count split by workflow status, so a progress bar can show the shape
+// of the work (done / in progress / to do), not just a single percentage.
+type Seg = { done: number; doing: number; todo: number; total: number };
+
+function segOf(cards: Card[]): Seg {
+  const s: Seg = { done: 0, doing: 0, todo: 0, total: cards.length };
+  for (const c of cards) {
+    if (c.status === "done") s.done++;
+    else if (c.status === "doing") s.doing++;
+    else s.todo++;
+  }
+  return s;
+}
+
+function SegBar({ seg, big }: { seg: Seg; big?: boolean }) {
+  const pct = (n: number) => (seg.total ? (n / seg.total) * 100 : 0);
+  return (
+    <span
+      className={"progress-bar seg" + (big ? " big" : "")}
+      title={`${seg.done} done · ${seg.doing} in progress · ${seg.todo} to do`}
+    >
+      <span className="seg-done" style={{ width: `${pct(seg.done)}%` }} />
+      <span className="seg-doing" style={{ width: `${pct(seg.doing)}%` }} />
+    </span>
+  );
+}
+
+// The "current" sprint is derived from dates (today within its range), not the
+// manual status — so the two can't drift. A manually "active" sprint is a
+// fallback when none is date-current.
+function isCurrentSprint(s: Sprint): boolean {
+  if (s.status === "completed") return false;
+  if (!s.starts_on && !s.ends_on) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const t = today.getTime();
+  const start = s.starts_on ? new Date(s.starts_on + "T00:00:00").getTime() : -Infinity;
+  const end = s.ends_on ? new Date(s.ends_on + "T23:59:59").getTime() : Infinity;
+  return t >= start && t <= end;
+}
+
+function currentSprint(sprints: Sprint[]): Sprint | undefined {
+  const byDate = sprints
+    .filter(isCurrentSprint)
+    .sort((a, b) => (a.ends_on ?? "").localeCompare(b.ends_on ?? ""));
+  return byDate[0] ?? sprints.find((s) => s.status === "active");
+}
+
+function SprintHeader({ sprint, seg }: { sprint: Sprint; seg: Seg }) {
   const dl = daysLeft(sprint.ends_on);
-  const p = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
+  const p = seg.total === 0 ? 0 : Math.round((seg.done / seg.total) * 100);
   return (
     <div className="sprint-header">
       <div className="sh-row">
@@ -118,13 +160,11 @@ function SprintHeader({
           </span>
         )}
         <span className="sh-prog">
-          {progress.done}/{progress.total} done · {p}%
+          {seg.done}/{seg.total} done · {p}%
         </span>
       </div>
       {sprint.goal && <div className="sh-goal">{sprint.goal}</div>}
-      <div className="progress-bar big">
-        <div className="progress-fill" style={{ width: `${p}%`, background: "var(--accent)" }} />
-      </div>
+      <SegBar seg={seg} big />
     </div>
   );
 }
@@ -221,10 +261,7 @@ export function Board({
   }, [spaceId]);
 
   // Default the sprint view to the active sprint (once), if there is one.
-  const activeSprint = useMemo(
-    () => sprints.find((s) => s.status === "active"),
-    [sprints],
-  );
+  const activeSprint = useMemo(() => currentSprint(sprints), [sprints]);
   useEffect(() => {
     if (!sprintPicked && activeSprint) setSprintFilter(activeSprint.id);
   }, [activeSprint, sprintPicked]);
@@ -352,11 +389,9 @@ export function Board({
     return bySprint.filter((c) => c.epic_id === filterEpic);
   }, [bySprint, filterEpic]);
 
-  const sprintProgress = useMemo(() => {
+  const sprintSeg = useMemo(() => {
     if (sprintFilter === "all" || sprintFilter === "backlog") return null;
-    const total = bySprint.length;
-    const done = bySprint.filter((c) => c.status === "done").length;
-    return { done, total };
+    return segOf(bySprint);
   }, [bySprint, sprintFilter]);
 
   const selectedSprint =
@@ -409,9 +444,9 @@ export function Board({
               ))}
             </select>
           </label>
-          {sprintProgress && (
+          {sprintSeg && (
             <span className="sprint-progress" title="Cards done in this sprint">
-              {sprintProgress.done}/{sprintProgress.total} done
+              {sprintSeg.done}/{sprintSeg.total} done
             </span>
           )}
           <label className="field-inline">
@@ -440,7 +475,7 @@ export function Board({
       {selectedSprint && (
         <SprintHeader
           sprint={selectedSprint}
-          progress={sprintProgress ?? { done: 0, total: 0 }}
+          seg={sprintSeg ?? { done: 0, doing: 0, todo: 0, total: 0 }}
         />
       )}
 
@@ -608,21 +643,23 @@ export function SpaceOverview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spaceId]);
 
-  const countBy = (key: "epic_id" | "sprint_id") => {
-    const out: Record<string, Count> = {};
+  const segBy = (key: "epic_id" | "sprint_id") => {
+    const out: Record<string, Seg> = {};
     for (const c of cards) {
       const id = c[key];
       if (!id) continue;
-      const e = out[id] ?? { done: 0, total: 0 };
+      const e = out[id] ?? { done: 0, doing: 0, todo: 0, total: 0 };
       e.total += 1;
       if (c.status === "done") e.done += 1;
+      else if (c.status === "doing") e.doing += 1;
+      else e.todo += 1;
       out[id] = e;
     }
     return out;
   };
-  const epicCounts = useMemo(() => countBy("epic_id"), [cards]);
-  const sprintCounts = useMemo(() => countBy("sprint_id"), [cards]);
-  const activeSprint = sprints.find((s) => s.status === "active");
+  const epicCounts = useMemo(() => segBy("epic_id"), [cards]);
+  const sprintCounts = useMemo(() => segBy("sprint_id"), [cards]);
+  const activeSprint = currentSprint(sprints);
   const backlog = cards.filter((c) => !c.sprint_id).length;
 
   return (
@@ -654,7 +691,7 @@ export function SpaceOverview({
         >
           <div className="as-head">
             <span className="as-badge">
-              <Icon name="calendar" size={13} /> Active sprint
+              <Icon name="calendar" size={13} /> Current sprint
             </span>
             <span className="as-name">{activeSprint.name}</span>
             <span className="sprint-dates">
@@ -665,10 +702,7 @@ export function SpaceOverview({
             </span>
           </div>
           {activeSprint.goal && <div className="as-goal">{activeSprint.goal}</div>}
-          <ProgressBar
-            c={sprintCounts[activeSprint.id] ?? { done: 0, total: 0 }}
-            color="var(--accent)"
-          />
+          <SegBar seg={sprintCounts[activeSprint.id] ?? { done: 0, doing: 0, todo: 0, total: 0 }} />
         </div>
       )}
 
@@ -1159,16 +1193,7 @@ function ChecklistEditor({
 
 // ---------------------------------------------------------------------------
 
-type Count = { done: number; total: number };
-
-function ProgressBar({ c, color }: { c: Count; color: string }) {
-  const p = c.total === 0 ? 0 : Math.round((c.done / c.total) * 100);
-  return (
-    <span className="progress-bar" title={`${c.done} of ${c.total} done`}>
-      <span className="progress-fill" style={{ width: `${p}%`, background: color }} />
-    </span>
-  );
-}
+const EMPTY_SEG: Seg = { done: 0, doing: 0, todo: 0, total: 0 };
 
 function EpicsManager({
   spaceId,
@@ -1182,7 +1207,7 @@ function EpicsManager({
   spaceId: string;
   epics: Epic[];
   programmes: Programme[];
-  counts?: Record<string, Count>;
+  counts?: Record<string, Seg>;
   onChange: () => void;
   onOpen?: (epicId: string) => void;
   onClose?: () => void;
@@ -1244,7 +1269,7 @@ function EpicsManager({
 
       <ul className="epic-list">
         {epics.map((ep) => {
-          const c = counts?.[ep.id] ?? { done: 0, total: 0 };
+          const c = counts?.[ep.id] ?? EMPTY_SEG;
           return (
             <li key={ep.id} className="epic-row">
               <ColorDots value={ep.color} onPick={(c) => update(ep, { color: c })} />
@@ -1285,7 +1310,7 @@ function EpicsManager({
               </select>
               {onOpen && (
                 <>
-                  <ProgressBar c={c} color={swatch(ep.color).solid} />
+                  <SegBar seg={c} />
                   <span className="row-count">
                     {c.done}/{c.total}
                   </span>
@@ -1334,7 +1359,7 @@ function SprintsManager({
 }: {
   spaceId: string;
   sprints: Sprint[];
-  counts?: Record<string, Count>;
+  counts?: Record<string, Seg>;
   onChange: () => void;
   onOpen?: (sprintId: string) => void;
   onClose?: () => void;
@@ -1405,7 +1430,7 @@ function SprintsManager({
 
       <ul className="epic-list">
         {sprints.map((sp) => {
-          const c = counts?.[sp.id] ?? { done: 0, total: 0 };
+          const c = counts?.[sp.id] ?? EMPTY_SEG;
           return (
             <li key={sp.id} className="sprint-row">
               <input
@@ -1417,6 +1442,7 @@ function SprintsManager({
                   update(sp, { name: e.target.value })
                 }
               />
+              {isCurrentSprint(sp) && <span className="current-badge">Current</span>}
               <span className="sprint-dates">{fmtRange(sp.starts_on, sp.ends_on)}</span>
               <select
                 className="epic-status"
@@ -1431,7 +1457,7 @@ function SprintsManager({
               </select>
               {onOpen && (
                 <>
-                  <ProgressBar c={c} color="var(--accent)" />
+                  <SegBar seg={c} />
                   <span className="row-count">
                     {c.done}/{c.total}
                   </span>

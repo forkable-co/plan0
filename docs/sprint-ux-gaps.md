@@ -1,0 +1,41 @@
+# Sprint UX gaps — backlog
+
+Gap analysis of plan0's sprint functionality vs Linear (cycles) and Notion
+(sprints), ranked by UI/UX impact. Working list; tick items as they land.
+
+Reference: Linear [cycle graph](https://linear.app/docs/cycle-graph); Notion
+[sprint tracking](https://www.notion.com/help/guides/sprints-simplified-notions-sprint-tracking-system).
+
+## What plan0 already does well
+Sprint header band (name · dates · days-left colouring · goal · progress),
+backlog drag-to-plan, context-aware "+ Add a card", good card affordances, and an
+overview roll-up. Solid v1; gaps are in planning rigor, trajectory, and
+end-of-sprint ritual.
+
+## Ranked gaps
+
+1. [ ] **End-of-sprint close-out flow** — *high / med.* A "Complete sprint" action:
+   move incomplete cards → next sprint / backlog / keep, show a summary, mark it
+   completed, activate the next. (Notion-style.)
+2. [ ] **Trajectory / burndown** — *high / med-high.* Flat bar can't show on/off
+   track. Needs a daily snapshot of sprint state (no history stored yet), else we
+   can only show today's split.
+3. [ ] **Estimates / capacity** — *high / med.* Progress is card-count; no capacity
+   or velocity. Add a points field; show committed vs done points + a capacity hint.
+4. [x] **"Active" derived from dates, not a manual status** — *med / low.* Done:
+   the current sprint is the one whose date range contains today (manual "active"
+   status kept as a fallback/override). Removes the drift between dates and status.
+5. [x] **Segmented progress bar** — *med / low.* Done: sprint & epic bars now split
+   into done / in-progress / to-do so the sprint's shape is visible at a glance.
+6. [ ] **Auto-recurring sprints** — *med / med.* Generate the next sprint on a
+   cadence instead of hand-making each.
+7. [ ] **Bulk sprint planning** — *med / med.* Multi-select cards → "Add to sprint"
+   rather than dragging one at a time.
+8. [ ] **Sprint history / velocity view** — *med / med.* Past sprints with
+   completion % and a trend.
+9. [ ] **Prioritized backlog** — *med / med.* Priority + ranking so planning pulls
+   from an ordered list.
+10. [ ] **Keyboard shortcuts** — *med / higher.* Linear's speed comes from this;
+    plan0 is mouse-driven.
+
+Minor: WIP/column limits; card face doesn't show its sprint in the "All work" view.
