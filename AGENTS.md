@@ -192,10 +192,12 @@ in `web/`. Postgres with Row-Level Security.
 **Backend conventions.**
 - SQLx uses **runtime-checked** `query`/`query_as` (not the compile-time macros), so there is no offline
   query cache to maintain.
-- Every tenant-scoped query runs inside a transaction opened by `crate::db::begin_tenant`, which sets
-  `app.tenant_id` for RLS. The app connects as the **NOSUPERUSER** role `plan0_app`, so RLS is never bypassed.
-  *(Planned: move `begin_tenant` and the argon2/token primitives to `zero-tenant` / `zero-auth` from
-  `0-libs`.)*
+- Every tenant-scoped query runs inside a transaction opened by `crate::db::begin_tenant` (re-exported from
+  the shared **`zero-tenant`** crate), which sets `app.tenant_id` for RLS. The app connects as the
+  **NOSUPERUSER** role `plan0_app`, so RLS is never bypassed.
+- Auth primitives come from the shared **`zero-auth`** crate: argon2 password hashing/verification and
+  API-token minting/hashing. The signup/login handlers stay here. Both crates are from `0-libs`, pinned to
+  one rev in `crates/server/Cargo.toml`.
 - Authz: a write is gated by an explicit `authz.check(tenant, user, perm, objref)` (ReBAC) in addition to RLS.
 - One error type, `AppError`, maps to HTTP status.
 - Migrations are embedded (`sqlx::migrate!("./migrations")`); add a new numbered `NNNN_*.sql` and include its
