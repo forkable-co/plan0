@@ -2042,7 +2042,6 @@ name = "plan0-server"
 version = "0.0.0"
 dependencies = [
  "anyhow",
- "argon2",
  "axum",
  "axum-prometheus",
  "axum-test",
@@ -2050,7 +2049,6 @@ dependencies = [
  "governor",
  "lettre",
  "object_store",
- "rand_core 0.6.4",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -2065,6 +2063,8 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "uuid",
+ "zero-auth",
+ "zero-tenant",
 ]
 
 [[package]]
@@ -4195,6 +4195,28 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
+]
+
+[[package]]
+name = "zero-auth"
+version = "0.1.0"
+source = "git+https://github.com/forkable-co/0-libs?rev=7596edf4ead1cdd216d8a2c64a715fba7e7625e4#7596edf4ead1cdd216d8a2c64a715fba7e7625e4"
+dependencies = [
+ "argon2",
+ "password-hash",
+ "rand_core 0.6.4",
+ "serde",
+ "sha2 0.10.9",
+ "uuid",
+]
+
+[[package]]
+name = "zero-tenant"
+version = "0.1.0"
+source = "git+https://github.com/forkable-co/0-libs?rev=7596edf4ead1cdd216d8a2c64a715fba7e7625e4#7596edf4ead1cdd216d8a2c64a715fba7e7625e4"
+dependencies = [
+ "sqlx",
+ "uuid",
 ]
 
 [[package]]

@@ -9,7 +9,6 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tower_sessions::Session;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -18,14 +17,9 @@ use crate::AppState;
 use crate::auth::{BEARER_USER, CurrentUser, require_user};
 use crate::error::AppError;
 
-/// SHA-256 of the token, hex-encoded — what we store and look up by.
+/// SHA-256 of the token, hex-encoded — what we store and look up by (shared `zero-auth`).
 fn token_hash(token: &str) -> String {
-    let digest = Sha256::digest(token.as_bytes());
-    let mut out = String::with_capacity(64);
-    for b in digest {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
+    zero_auth::token_hash(token)
 }
 
 /// Parse a bearer token out of the Authorization header.
@@ -120,9 +114,8 @@ pub async fn create_token(
         return Err(AppError::BadRequest("token name is required"));
     }
 
-    let token = format!("plan0_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    let hash = token_hash(&token);
-    let prefix = token.chars().take(12).collect::<String>();
+    let minted = zero_auth::generate_token("plan0_");
+    let (token, hash, prefix) = (minted.raw, minted.hash, minted.prefix);
     let days = req.expires_in_days.filter(|d| *d > 0);
 
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;

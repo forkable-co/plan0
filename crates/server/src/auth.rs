@@ -3,9 +3,6 @@
 //! Minimal but real: argon2 password hashing and a signed session carrying the
 //! user and active tenant. Passkeys (webauthn-rs) are a planned follow-up.
 
-use argon2::password_hash::{PasswordHash, SaltString};
-use argon2::{Argon2, PasswordHasher, PasswordVerifier};
-use rand_core::OsRng;
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
@@ -51,17 +48,12 @@ pub async fn require_user(session: &Session) -> Result<CurrentUser, AppError> {
 }
 
 pub(crate) fn hash_password(pw: &str) -> Result<String, AppError> {
-    let salt = SaltString::generate(&mut OsRng);
-    Argon2::default()
-        .hash_password(pw.as_bytes(), &salt)
-        .map(|h| h.to_string())
+    zero_auth::hash_password(pw)
         .map_err(|_| AppError::Internal(anyhow::anyhow!("password hashing failed")))
 }
 
 pub(crate) fn verify_password(pw: &str, hash: &str) -> bool {
-    PasswordHash::new(hash)
-        .map(|ph| Argon2::default().verify_password(pw.as_bytes(), &ph).is_ok())
-        .unwrap_or(false)
+    zero_auth::verify_password(pw, hash)
 }
 
 fn org_slug(name: &str) -> String {

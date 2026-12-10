@@ -8,14 +8,12 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
-argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8.9"
 axum-prometheus = "0.11.0"
 dotenvy = "0.15.7"
 governor = { version = "0.10.4", default-features = false }
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "pool", "hostname"] }
 object_store = { version = "0.14.2", features = ["aws"] }
-rand_core = { version = "0.6", features = ["getrandom"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.0"
@@ -30,6 +28,9 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "5.5.0", features = ["uuid"] }
 uuid = { version = "1.26.1", features = ["v4", "serde"] }
+# Shared 0-suite plumbing (forkable-co/0-libs), pinned to one rev.
+zero-auth = { git = "https://github.com/forkable-co/0-libs", rev = "7596edf4ead1cdd216d8a2c64a715fba7e7625e4" }
+zero-tenant = { git = "https://github.com/forkable-co/0-libs", rev = "7596edf4ead1cdd216d8a2c64a715fba7e7625e4" }
 
 [dev-dependencies]
 axum-test = "20.0.0"
