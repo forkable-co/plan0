@@ -2340,6 +2340,60 @@
         }
       }
     },
+    "/v1/sprints/{sprint_id}/complete": {
+      "post": {
+        "tags": [
+          "sprints"
+        ],
+        "operationId": "complete_sprint",
+        "parameters": [
+          {
+            "name": "sprint_id",
+            "in": "path",
+            "description": "Sprint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSprint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sprint"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/tokens": {
       "get": {
         "tags": [
@@ -2674,6 +2728,26 @@
           },
           "page_id": {
             "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CompleteSprint": {
+        "type": "object",
+        "description": "What to do with the sprint's unfinished (status != done) cards on close.",
+        "required": [
+          "carry"
+        ],
+        "properties": {
+          "carry": {
+            "type": "string",
+            "description": "\"next\" (move to `next_sprint_id`), \"backlog\" (clear sprint), or \"keep\"."
+          },
+          "next_sprint_id": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           }
         }

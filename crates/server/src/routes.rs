@@ -125,6 +125,7 @@ pub fn build_router(
             "/v1/sprints/{sprint_id}",
             put(sprints::update_sprint).delete(sprints::delete_sprint),
         )
+        .route("/v1/sprints/{sprint_id}/complete", post(sprints::complete_sprint))
         .route(
             "/v1/programmes",
             get(programmes::list_programmes).post(programmes::create_programme),
@@ -536,6 +537,33 @@ mod tests {
             sprints.as_array().unwrap().iter().any(|s| s["id"] == json!(sprint_id)),
             "created sprint should be listed"
         );
+
+        // Complete the sprint, carrying its open card to a next sprint.
+        let next = server
+            .post(&format!("/v1/spaces/{space_id}/sprints"))
+            .json(&json!({ "name": "Sprint 2" }))
+            .await;
+        next.assert_status(StatusCode::CREATED);
+        let next_id = next.json::<Value>()["id"].as_str().unwrap().to_string();
+        let done = server
+            .post(&format!("/v1/sprints/{sprint_id}/complete"))
+            .json(&json!({ "carry": "next", "next_sprint_id": next_id }))
+            .await;
+        done.assert_status(StatusCode::OK);
+        assert_eq!(done.json::<Value>()["status"], json!("completed"));
+        let cards_after: Value = server.get(&cards_path).await.json();
+        assert!(
+            cards_after
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["sprint_id"] == json!(next_id)),
+            "the open sprint card should carry to the next sprint"
+        );
+        server
+            .delete(&format!("/v1/sprints/{next_id}"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
         server
             .delete(&format!("/v1/sprints/{sprint_id}"))
             .await
