@@ -1,0 +1,167 @@
+//! The command layer: plan0's state changes as named, documented, write-scoped commands, plus the MCP
+//! surface over them.
+//!
+//! Each command routes through the *same* core logic the REST handlers use (see `cards.rs`), so an agent
+//! driving plan0 over MCP goes through the identical authz, RLS and burndown-event path as the UI — there
+//! is no second, weaker write path. The registry is exposed as MCP tools at `POST /v1/mcp`, gated by the
+//! caller's authentication (session or API token) and an explicit write scope.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::HeaderMap;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tower_sessions::Session;
+use uuid::Uuid;
+use zero_command::{Command, CommandError, CommandMeta, Registry};
+
+use crate::AppState;
+use crate::auth::{CurrentUser, require_user};
+use crate::cards::{CreateCard, UpdateCard, create_card_core, delete_card_core, list_cards_core, update_card_core};
+use crate::error::AppError;
+
+/// What a command runs against: the shared app state and the authenticated caller.
+pub struct CmdCtx {
+    pub state: AppState,
+    pub user: CurrentUser,
+}
+
+/// Map a domain error to a command error (which the MCP layer renders as a tool error).
+fn cmd_err(e: AppError) -> CommandError {
+    match e {
+        AppError::BadRequest(m) => CommandError::BadParams(m.to_string()),
+        AppError::Unauthorized | AppError::Forbidden => CommandError::Denied,
+        AppError::NotFound => CommandError::NotFound,
+        AppError::Conflict(m) => CommandError::Failed(m.to_string()),
+        AppError::Db(e) => CommandError::Failed(e.to_string()),
+        AppError::Internal(e) => CommandError::Failed(e.to_string()),
+    }
+}
+
+fn params<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, CommandError> {
+    serde_json::from_value(v).map_err(|e| CommandError::BadParams(e.to_string()))
+}
+
+fn value<T: serde::Serialize>(v: T) -> Result<Value, CommandError> {
+    serde_json::to_value(v).map_err(|e| CommandError::Failed(e.to_string()))
+}
+
+#[derive(Deserialize)]
+struct SpaceParams {
+    space_id: Uuid,
+}
+#[derive(Deserialize)]
+struct CreateParams {
+    space_id: Uuid,
+    #[serde(flatten)]
+    card: CreateCard,
+}
+#[derive(Deserialize)]
+struct UpdateParams {
+    card_id: Uuid,
+    #[serde(flatten)]
+    card: UpdateCard,
+}
+#[derive(Deserialize)]
+struct CardIdParams {
+    card_id: Uuid,
+}
+
+struct CardList;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for CardList {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "card.list", summary: "List the cards in a space", params: "{ space_id }", writes: false }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: SpaceParams = params(p)?;
+        let cards = list_cards_core(&ctx.state, ctx.user, p.space_id).await.map_err(cmd_err)?;
+        value(cards)
+    }
+}
+
+struct CardCreate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for CardCreate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "card.create",
+            summary: "Create a card in a space",
+            params: "{ space_id, title, status?, description?, epic_id?, sprint_id?, assignee_id?, estimate?, priority? }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: CreateParams = params(p)?;
+        let card = create_card_core(&ctx.state, ctx.user, p.space_id, p.card).await.map_err(cmd_err)?;
+        value(card)
+    }
+}
+
+struct CardUpdate;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for CardUpdate {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta {
+            id: "card.update",
+            summary: "Update a card's fields (title, status, sprint, estimate, priority, labels, …)",
+            params: "{ card_id, title, status, position, description?, epic_id?, sprint_id?, assignee_id?, due_date?, estimate?, priority?, labels?, checklist? }",
+            writes: true,
+        }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: UpdateParams = params(p)?;
+        let card = update_card_core(&ctx.state, ctx.user, p.card_id, p.card).await.map_err(cmd_err)?;
+        value(card)
+    }
+}
+
+struct CardDelete;
+#[async_trait::async_trait]
+impl Command<CmdCtx> for CardDelete {
+    fn meta(&self) -> CommandMeta {
+        CommandMeta { id: "card.delete", summary: "Delete a card", params: "{ card_id }", writes: true }
+    }
+    async fn run(&self, ctx: &CmdCtx, p: Value) -> Result<Value, CommandError> {
+        let p: CardIdParams = params(p)?;
+        delete_card_core(&ctx.state, ctx.user, p.card_id).await.map_err(cmd_err)?;
+        Ok(json!({ "deleted": true }))
+    }
+}
+
+/// Build plan0's command registry. Adding a command here exposes it to the UI-equivalent automation
+/// surface and to MCP agents in one line.
+pub fn registry() -> Registry<CmdCtx> {
+    let mut r = Registry::new();
+    r.register(Arc::new(CardList))
+        .register(Arc::new(CardCreate))
+        .register(Arc::new(CardUpdate))
+        .register(Arc::new(CardDelete));
+    r
+}
+
+/// MCP endpoint (Streamable-HTTP style, request/response). One JSON-RPC message in, one out. The caller
+/// must be authenticated (session or `Authorization: Bearer` API token); writes require an explicit
+/// `X-MCP-Scope: write` header, so a read-only agent cannot mutate even if it knows a command id.
+pub async fn mcp_endpoint(
+    State(state): State<AppState>,
+    session: Session,
+    headers: HeaderMap,
+    Json(req): Json<Value>,
+) -> Result<Json<Value>, AppError> {
+    let user = require_user(&session).await?;
+    let allow_writes = headers
+        .get("x-mcp-scope")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.eq_ignore_ascii_case("write"))
+        .unwrap_or(false);
+    let reg = registry();
+    let ctx = CmdCtx { state: state.clone(), user };
+    let info = zero_command::mcp::ServerInfo { name: "plan0", version: env!("CARGO_PKG_VERSION") };
+    let resp = zero_command::mcp::handle_rpc(&reg, &ctx, allow_writes, &info, &req)
+        .await
+        .unwrap_or(Value::Null);
+    Ok(Json(resp))
+}

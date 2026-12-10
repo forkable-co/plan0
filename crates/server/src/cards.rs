@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::require_user;
+use crate::auth::{CurrentUser, require_user};
 use crate::authz::{ObjType, ObjectRef};
 use crate::error::AppError;
 
@@ -134,20 +134,6 @@ pub(crate) async fn log_card_event(
     Ok(())
 }
 
-async fn require_space(
-    state: &AppState,
-    session: &Session,
-    space_id: Uuid,
-    perm: &str,
-) -> Result<Uuid, AppError> {
-    let u = require_user(session).await?;
-    let space = ObjectRef::new(ObjType::Space, space_id);
-    if !state.authz.check(u.tenant_id, u.user_id, perm, space).await? {
-        return Err(AppError::Forbidden);
-    }
-    Ok(u.tenant_id)
-}
-
 #[utoipa::path(get, path = "/v1/spaces/{space_id}/cards", tag = "cards",
     params(("space_id" = Uuid, Path, description = "Space id")),
     responses((status = 200, body = [Card]), (status = 401), (status = 403)))]
@@ -156,8 +142,22 @@ pub async fn list_cards(
     session: Session,
     Path(space_id): Path<Uuid>,
 ) -> Result<Json<Vec<Card>>, AppError> {
-    let tenant = require_space(&state, &session, space_id, "view").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
+    let u = require_user(&session).await?;
+    Ok(Json(list_cards_core(&state, u, space_id).await?))
+}
+
+/// List a space's cards (requires `view`). The one reader behind both the REST handler and the command
+/// layer, so the automation surface sees exactly what the UI does.
+pub(crate) async fn list_cards_core(
+    state: &AppState,
+    user: CurrentUser,
+    space_id: Uuid,
+) -> Result<Vec<Card>, AppError> {
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(user.tenant_id, user.user_id, "view", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
     let cards = sqlx::query_as::<_, Card>(
         "select id, tenant_id, space_id, title, status, position, \
                 description, epic_id, sprint_id, assignee_id, \
@@ -169,7 +169,7 @@ pub async fn list_cards(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(cards))
+    Ok(cards)
 }
 
 #[utoipa::path(post, path = "/v1/spaces/{space_id}/cards", request_body = CreateCard, tag = "cards",
@@ -181,11 +181,27 @@ pub async fn create_card(
     Path(space_id): Path<Uuid>,
     Json(req): Json<CreateCard>,
 ) -> Result<(StatusCode, Json<Card>), AppError> {
+    let u = require_user(&session).await?;
+    let card = create_card_core(&state, u, space_id, req).await?;
+    Ok((StatusCode::CREATED, Json(card)))
+}
+
+/// Create a card in a space (requires `edit`), logging its opening burndown event. The single writer,
+/// shared by the REST handler and the command layer.
+pub(crate) async fn create_card_core(
+    state: &AppState,
+    user: CurrentUser,
+    space_id: Uuid,
+    req: CreateCard,
+) -> Result<Card, AppError> {
     if !valid_status(&req.status) {
         return Err(AppError::BadRequest("status must be todo, doing or done"));
     }
-    let tenant = require_space(&state, &session, space_id, "edit").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(user.tenant_id, user.user_id, "edit", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
     let card = sqlx::query_as::<_, Card>(
         "insert into cards \
            (tenant_id, space_id, title, status, description, epic_id, sprint_id, \
@@ -197,7 +213,7 @@ pub async fn create_card(
                    to_char(due_date, 'YYYY-MM-DD') as due_date, estimate, priority, \
                    labels, checklist",
     )
-    .bind(tenant)
+    .bind(user.tenant_id)
     .bind(space_id)
     .bind(&req.title)
     .bind(&req.status)
@@ -209,9 +225,10 @@ pub async fn create_card(
     .bind(req.priority)
     .fetch_one(&mut *tx)
     .await?;
-    log_card_event(&mut tx, tenant, card.id, card.sprint_id, &card.status, card.estimate).await?;
+    log_card_event(&mut tx, user.tenant_id, card.id, card.sprint_id, &card.status, card.estimate)
+        .await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(card)))
+    Ok(card)
 }
 
 #[utoipa::path(put, path = "/v1/cards/{card_id}", request_body = UpdateCard, tag = "cards",
@@ -223,10 +240,21 @@ pub async fn update_card(
     Path(card_id): Path<Uuid>,
     Json(req): Json<UpdateCard>,
 ) -> Result<Json<Card>, AppError> {
+    let u = require_user(&session).await?;
+    Ok(Json(update_card_core(&state, u, card_id, req).await?))
+}
+
+/// Update a card (requires `edit` on its space), logging the resulting burndown event. The single writer,
+/// shared by the REST handler and the command layer.
+pub(crate) async fn update_card_core(
+    state: &AppState,
+    u: CurrentUser,
+    card_id: Uuid,
+    req: UpdateCard,
+) -> Result<Card, AppError> {
     if !valid_status(&req.status) {
         return Err(AppError::BadRequest("status must be todo, doing or done"));
     }
-    let u = require_user(&session).await?;
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let space_id: Option<Uuid> =
         sqlx::query_scalar("select space_id from cards where id = $1")
@@ -276,7 +304,7 @@ pub async fn update_card(
     )
     .await?;
     tx.commit().await?;
-    Ok(Json(card))
+    Ok(card)
 }
 
 #[utoipa::path(delete, path = "/v1/cards/{card_id}", tag = "cards",
@@ -288,6 +316,17 @@ pub async fn delete_card(
     Path(card_id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     let u = require_user(&session).await?;
+    delete_card_core(&state, u, card_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Delete a card (requires `edit` on its space), writing a tombstone event so it leaves any sprint's
+/// remaining work. The single writer, shared by the REST handler and the command layer.
+pub(crate) async fn delete_card_core(
+    state: &AppState,
+    u: CurrentUser,
+    card_id: Uuid,
+) -> Result<(), AppError> {
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let space_id: Option<Uuid> =
         sqlx::query_scalar("select space_id from cards where id = $1")
@@ -308,5 +347,5 @@ pub async fn delete_card(
     // A tombstone event drops the card from any sprint's remaining work.
     log_card_event(&mut tx, u.tenant_id, card_id, None, "deleted", None).await?;
     tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
