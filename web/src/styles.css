@@ -1090,6 +1090,46 @@ li.muted:hover { background: transparent; }
 .sprint-create button { flex: none; }
 .epic-programme { margin: 0; width: auto; flex: none; max-width: 140px; }
 
+/* Sprint history velocity bars */
+.velocity-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin: 6px 2px 16px;
+}
+.vel-bar {
+  flex: 1;
+  max-width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.vel-val { font-size: 11px; font-weight: 650; color: var(--muted); }
+.vel-track { display: flex; flex-direction: column; justify-content: flex-end; height: 100px; width: 100%; }
+.vel-fill {
+  width: 100%;
+  max-width: 46px;
+  margin: 0 auto;
+  background: var(--accent);
+  border-radius: 5px 5px 0 0;
+  transition: height 0.3s ease;
+}
+.vel-bar:hover .vel-fill { background: var(--accent-hover); }
+.vel-label {
+  font-size: 10.5px;
+  color: var(--faint);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---------- Roadmap ---------- */
 .prog-create {
   display: flex;
