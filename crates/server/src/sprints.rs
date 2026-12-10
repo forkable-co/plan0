@@ -2,6 +2,8 @@
 //! epics). Optional: a space with no sprints is plain kanban. Authorized via
 //! the parent space, like cards and epics. Dates are ISO `YYYY-MM-DD` strings.
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -262,19 +264,32 @@ pub async fn complete_sprint(
             if ok.is_none() || next == sprint_id {
                 return Err(AppError::BadRequest("next_sprint_id is not a sprint in this space"));
             }
+            // Move the open cards and log the membership change for burndown.
             sqlx::query(
-                "update cards set sprint_id = $1 where sprint_id = $2 and status <> 'done'",
+                "with moved as ( \
+                   update cards set sprint_id = $1 \
+                   where sprint_id = $2 and status <> 'done' \
+                   returning id, sprint_id, status, estimate) \
+                 insert into card_events (tenant_id, card_id, sprint_id, status, estimate) \
+                 select $3, id, sprint_id, status, estimate from moved",
             )
             .bind(next)
             .bind(sprint_id)
+            .bind(tenant)
             .execute(&mut *tx)
             .await?;
         }
         "backlog" => {
             sqlx::query(
-                "update cards set sprint_id = null where sprint_id = $1 and status <> 'done'",
+                "with moved as ( \
+                   update cards set sprint_id = null \
+                   where sprint_id = $1 and status <> 'done' \
+                   returning id, sprint_id, status, estimate) \
+                 insert into card_events (tenant_id, card_id, sprint_id, status, estimate) \
+                 select $2, id, sprint_id, status, estimate from moved",
             )
             .bind(sprint_id)
+            .bind(tenant)
             .execute(&mut *tx)
             .await?;
         }
@@ -288,4 +303,91 @@ pub async fn complete_sprint(
         .await?;
     tx.commit().await?;
     Ok(Json(sprint))
+}
+
+/// One point on the burndown: the sprint's remaining work right after an event.
+#[derive(Serialize, ToSchema)]
+pub struct BurndownPoint {
+    at: String,
+    remaining: i64,
+    committed: i64,
+    remaining_cards: i64,
+    committed_cards: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Burndown {
+    starts_on: Option<String>,
+    ends_on: Option<String>,
+    points: Vec<BurndownPoint>,
+}
+
+#[derive(sqlx::FromRow)]
+struct EventRow {
+    card_id: Uuid,
+    sprint_id: Option<Uuid>,
+    status: String,
+    estimate: i32,
+    at: String,
+}
+
+#[utoipa::path(get, path = "/v1/sprints/{sprint_id}/burndown", tag = "sprints",
+    params(("sprint_id" = Uuid, Path, description = "Sprint id")),
+    responses((status = 200, body = Burndown), (status = 401), (status = 403), (status = 404)))]
+pub async fn burndown(
+    State(state): State<AppState>,
+    session: Session,
+    Path(sprint_id): Path<Uuid>,
+) -> Result<Json<Burndown>, AppError> {
+    let tenant = require_sprint_space(&state, &session, sprint_id, "view").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
+
+    let (starts_on, ends_on): (Option<String>, Option<String>) = sqlx::query_as(
+        "select to_char(starts_on, 'YYYY-MM-DD'), to_char(ends_on, 'YYYY-MM-DD') \
+         from sprints where id = $1",
+    )
+    .bind(sprint_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    // Every event for any card that has ever been in this sprint, in order.
+    let events = sqlx::query_as::<_, EventRow>(
+        "select card_id, sprint_id, status, coalesce(estimate, 0) as estimate, \
+                to_char(at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF') as at \
+         from card_events \
+         where card_id in (select distinct card_id from card_events where sprint_id = $1) \
+         order by at, id",
+    )
+    .bind(sprint_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    // Replay: each card's latest event is its current state; recompute the
+    // sprint totals after every event to build the step series.
+    let mut cur: HashMap<Uuid, (Option<Uuid>, String, i32)> = HashMap::new();
+    let mut points = Vec::with_capacity(events.len());
+    for e in events {
+        cur.insert(e.card_id, (e.sprint_id, e.status, e.estimate));
+        let (mut committed, mut done, mut c_cards, mut d_cards) = (0i64, 0i64, 0i64, 0i64);
+        for (sid, st, est) in cur.values() {
+            if *sid == Some(sprint_id) && st != "deleted" {
+                committed += *est as i64;
+                c_cards += 1;
+                if st == "done" {
+                    done += *est as i64;
+                    d_cards += 1;
+                }
+            }
+        }
+        points.push(BurndownPoint {
+            at: e.at,
+            remaining: committed - done,
+            committed,
+            remaining_cards: c_cards - d_cards,
+            committed_cards: c_cards,
+        });
+    }
+
+    Ok(Json(Burndown { starts_on, ends_on, points }))
 }

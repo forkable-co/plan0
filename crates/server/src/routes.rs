@@ -126,6 +126,7 @@ pub fn build_router(
             put(sprints::update_sprint).delete(sprints::delete_sprint),
         )
         .route("/v1/sprints/{sprint_id}/complete", post(sprints::complete_sprint))
+        .route("/v1/sprints/{sprint_id}/burndown", get(sprints::burndown))
         .route(
             "/v1/programmes",
             get(programmes::list_programmes).post(programmes::create_programme),
@@ -530,6 +531,30 @@ mod tests {
             .await;
         scard.assert_status(StatusCode::CREATED);
         assert_eq!(scard.json::<Value>()["sprint_id"], json!(sprint_id));
+
+        // Burndown: a second, estimated card marked done burns down. (The first
+        // card stays open for the complete-sprint test below.)
+        let est_card = server
+            .post(&cards_path)
+            .json(&json!({ "title": "Estimated", "sprint_id": sprint_id, "estimate": 3 }))
+            .await;
+        let est_id = est_card.json::<Value>()["id"].as_str().unwrap().to_string();
+        server
+            .put(&format!("/v1/cards/{est_id}"))
+            .json(&json!({
+                "title": "Estimated", "status": "done", "position": 1.0,
+                "sprint_id": sprint_id, "estimate": 3
+            }))
+            .await
+            .assert_status(StatusCode::OK);
+        let bd: Value = server
+            .get(&format!("/v1/sprints/{sprint_id}/burndown"))
+            .await
+            .json();
+        let last = bd["points"].as_array().unwrap().last().expect("a burndown point");
+        assert_eq!(last["committed"], json!(3), "committed = the estimated card");
+        assert_eq!(last["remaining"], json!(0), "a done card burns down to zero");
+
         let sprints: Value = server
             .get(&format!("/v1/spaces/{space_id}/sprints"))
             .await

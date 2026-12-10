@@ -697,6 +697,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sprints/{sprint_id}/burndown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["burndown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sprints/{sprint_id}/complete": {
         parameters: {
             query?: never;
@@ -786,6 +802,23 @@ export interface components {
             tenant_id: string;
             /** Format: uuid */
             user_id: string;
+        };
+        Burndown: {
+            ends_on?: string | null;
+            points: components["schemas"]["BurndownPoint"][];
+            starts_on?: string | null;
+        };
+        /** @description One point on the burndown: the sprint's remaining work right after an event. */
+        BurndownPoint: {
+            at: string;
+            /** Format: int64 */
+            committed: number;
+            /** Format: int64 */
+            committed_cards: number;
+            /** Format: int64 */
+            remaining: number;
+            /** Format: int64 */
+            remaining_cards: number;
         };
         Card: {
             /**
@@ -3393,6 +3426,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    burndown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sprint id */
+                sprint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Burndown"];
+                };
             };
             401: {
                 headers: {

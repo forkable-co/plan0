@@ -103,6 +103,31 @@ fn valid_status(s: &str) -> bool {
     matches!(s, "todo" | "doing" | "done")
 }
 
+/// Append a card's burndown-relevant state after a change to the event log, in
+/// the current transaction. Keeping it in-tx means the log never diverges from
+/// the card table. See the `card_events` migration and the burndown endpoint.
+pub(crate) async fn log_card_event(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant: Uuid,
+    card_id: Uuid,
+    sprint_id: Option<Uuid>,
+    status: &str,
+    estimate: Option<i32>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "insert into card_events (tenant_id, card_id, sprint_id, status, estimate) \
+         values ($1, $2, $3, $4, $5)",
+    )
+    .bind(tenant)
+    .bind(card_id)
+    .bind(sprint_id)
+    .bind(status)
+    .bind(estimate)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 async fn require_space(
     state: &AppState,
     session: &Session,
@@ -175,6 +200,7 @@ pub async fn create_card(
     .bind(req.estimate)
     .fetch_one(&mut *tx)
     .await?;
+    log_card_event(&mut tx, tenant, card.id, card.sprint_id, &card.status, card.estimate).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(card)))
 }
@@ -228,6 +254,15 @@ pub async fn update_card(
     .bind(card_id)
     .fetch_one(&mut *tx)
     .await?;
+    log_card_event(
+        &mut tx,
+        u.tenant_id,
+        card.id,
+        card.sprint_id,
+        &card.status,
+        card.estimate,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(card))
 }
@@ -258,6 +293,8 @@ pub async fn delete_card(
         .bind(card_id)
         .execute(&mut *tx)
         .await?;
+    // A tombstone event drops the card from any sprint's remaining work.
+    log_card_event(&mut tx, u.tenant_id, card_id, None, "deleted", None).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

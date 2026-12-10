@@ -2340,6 +2340,47 @@
         }
       }
     },
+    "/v1/sprints/{sprint_id}/burndown": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "operationId": "burndown",
+        "parameters": [
+          {
+            "name": "sprint_id",
+            "in": "path",
+            "description": "Sprint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Burndown"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/v1/sprints/{sprint_id}/complete": {
       "post": {
         "tags": [
@@ -2595,6 +2636,64 @@
           "user_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "Burndown": {
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "properties": {
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BurndownPoint"
+            }
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BurndownPoint": {
+        "type": "object",
+        "description": "One point on the burndown: the sprint's remaining work right after an event.",
+        "required": [
+          "at",
+          "remaining",
+          "committed",
+          "remaining_cards",
+          "committed_cards"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "committed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "committed_cards": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "remaining_cards": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

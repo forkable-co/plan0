@@ -18,9 +18,11 @@ end-of-sprint ritual.
    from the header opens a dialog (summary + move incomplete → next sprint /
    backlog / keep), marks it completed, and follows the work. `POST
    /v1/sprints/{id}/complete`.
-2. [ ] **Trajectory / burndown** — *high / med-high.* Flat bar can't show on/off
-   track. Needs a daily snapshot of sprint state (no history stored yet), else we
-   can only show today's split.
+2. [x] **Trajectory / burndown** — *high / med-high.* Done via a **status-change
+   event log** (`card_events`, written in-tx on every card change). `GET
+   /v1/sprints/{id}/burndown` replays it into a time series; the sprint view shows
+   an SVG burndown (ideal vs actual, points or cards, today marker). No backfill —
+   it accrues from deploy. The log also sets up an activity feed later.
 3. [x] **Estimates / capacity** — *high / med.* Done: cards have a points estimate
    (drawer field + face badge). Sprint header shows done/committed points and a
    velocity figure (avg delivered points over completed sprints), flagged when the
