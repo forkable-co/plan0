@@ -297,6 +297,32 @@ function BurndownChart({ data }: { data: Burndown }) {
 }
 
 type Carry = "next" | "backlog" | "keep";
+type CompleteAction =
+  | { kind: "carry"; carry: Carry; nextId?: string }
+  | { kind: "new"; name: string; starts_on: string | null; ends_on: string | null };
+
+// Draft the following sprint: increment a trailing number in the name, and date
+// it to follow on with the same length.
+function nextSprintDraft(s: Sprint): {
+  name: string;
+  starts_on: string | null;
+  ends_on: string | null;
+} {
+  const m = s.name.match(/^(.*?)(\d+)\s*$/);
+  const name = m ? `${m[1]}${Number(m[2]) + 1}` : `${s.name} (next)`;
+  let starts_on: string | null = null;
+  let ends_on: string | null = null;
+  if (s.starts_on && s.ends_on) {
+    // Parse/format in UTC so the date string doesn't drift by a day.
+    const start0 = Date.parse(s.starts_on + "T00:00:00Z");
+    const end0 = Date.parse(s.ends_on + "T00:00:00Z");
+    const lenDays = Math.round((end0 - start0) / 86_400_000);
+    const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    starts_on = iso(end0 + 86_400_000);
+    ends_on = iso(end0 + 86_400_000 + lenDays * 86_400_000);
+  }
+  return { name, starts_on, ends_on };
+}
 
 function CompleteSprintModal({
   sprint,
@@ -308,15 +334,31 @@ function CompleteSprintModal({
   sprint: Sprint;
   seg: Seg;
   sprints: Sprint[];
-  onComplete: (carry: Carry, nextId?: string) => void;
+  onComplete: (action: CompleteAction) => void;
   onClose: () => void;
 }) {
   const incomplete = seg.total - seg.done;
   const others = sprints
     .filter((s) => s.id !== sprint.id && s.status !== "completed")
     .sort((a, b) => (a.starts_on ?? "").localeCompare(b.starts_on ?? ""));
+  const draft = nextSprintDraft(sprint);
+  const [startNext, setStartNext] = useState(true);
+  const [nextName, setNextName] = useState(draft.name);
   const [carry, setCarry] = useState<Carry>(others.length ? "next" : "backlog");
   const [nextId, setNextId] = useState(others[0]?.id ?? "");
+
+  const submit = () => {
+    if (startNext && nextName.trim()) {
+      onComplete({
+        kind: "new",
+        name: nextName.trim(),
+        starts_on: draft.starts_on,
+        ends_on: draft.ends_on,
+      });
+    } else {
+      onComplete({ kind: "carry", carry, nextId: carry === "next" ? nextId : undefined });
+    }
+  };
 
   return (
     <div className="drawer-scrim" onClick={onClose}>
@@ -329,69 +371,93 @@ function CompleteSprintModal({
         </div>
         <p className="modal-sub">
           <b>{seg.done}</b> done · <b>{incomplete}</b> still open.
-          {incomplete > 0
-            ? " Where should the open cards go?"
-            : " Everything's done — nice."}
         </p>
 
-        {incomplete > 0 && (
-          <div className="carry-opts">
-            <label className={"carry-opt" + (carry === "next" ? " on" : "") + (others.length ? "" : " disabled")}>
+        <label className={"carry-opt start-next" + (startNext ? " on" : "")}>
+          <input type="checkbox" checked={startNext} onChange={(e) => setStartNext(e.target.checked)} />
+          <span className="carry-main sn-main">
+            <span>Start the next sprint</span>
+            {startNext && (
               <input
-                type="radio"
-                name="carry"
-                checked={carry === "next"}
-                disabled={!others.length}
-                onChange={() => setCarry("next")}
+                className="sn-name"
+                value={nextName}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => setNextName(e.target.value)}
               />
-              <span className="carry-main">
-                Move to next sprint
-                {others.length ? (
-                  <select
-                    value={nextId}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => {
-                      setNextId(e.target.value);
-                      setCarry("next");
-                    }}
-                  >
-                    {others.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="faint"> — no other sprint yet</span>
-                )}
-              </span>
-            </label>
-            <label className={"carry-opt" + (carry === "backlog" ? " on" : "")}>
-              <input
-                type="radio"
-                name="carry"
-                checked={carry === "backlog"}
-                onChange={() => setCarry("backlog")}
-              />
-              <span className="carry-main">Move to the backlog</span>
-            </label>
-            <label className={"carry-opt" + (carry === "keep" ? " on" : "")}>
-              <input
-                type="radio"
-                name="carry"
-                checked={carry === "keep"}
-                onChange={() => setCarry("keep")}
-              />
-              <span className="carry-main">Keep them in this sprint</span>
-            </label>
-          </div>
+            )}
+            <span className="faint sn-dates">
+              {draft.starts_on ? fmtRange(draft.starts_on, draft.ends_on) : "no dates"}
+            </span>
+          </span>
+        </label>
+
+        {startNext ? (
+          incomplete > 0 && (
+            <p className="modal-sub sn-note">
+              The {incomplete} open card{incomplete === 1 ? "" : "s"} will carry into{" "}
+              <b>{nextName || "the next sprint"}</b>.
+            </p>
+          )
+        ) : (
+          incomplete > 0 && (
+            <div className="carry-opts">
+              <label className={"carry-opt" + (carry === "next" ? " on" : "") + (others.length ? "" : " disabled")}>
+                <input
+                  type="radio"
+                  name="carry"
+                  checked={carry === "next"}
+                  disabled={!others.length}
+                  onChange={() => setCarry("next")}
+                />
+                <span className="carry-main">
+                  Move to next sprint
+                  {others.length ? (
+                    <select
+                      value={nextId}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => {
+                        setNextId(e.target.value);
+                        setCarry("next");
+                      }}
+                    >
+                      {others.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="faint"> — no other sprint yet</span>
+                  )}
+                </span>
+              </label>
+              <label className={"carry-opt" + (carry === "backlog" ? " on" : "")}>
+                <input
+                  type="radio"
+                  name="carry"
+                  checked={carry === "backlog"}
+                  onChange={() => setCarry("backlog")}
+                />
+                <span className="carry-main">Move to the backlog</span>
+              </label>
+              <label className={"carry-opt" + (carry === "keep" ? " on" : "")}>
+                <input
+                  type="radio"
+                  name="carry"
+                  checked={carry === "keep"}
+                  onChange={() => setCarry("keep")}
+                />
+                <span className="carry-main">Keep them in this sprint</span>
+              </label>
+            </div>
+          )
         )}
 
         <div className="modal-foot">
           <button className="ghost" onClick={onClose}>
             Cancel
           </button>
-          <button onClick={() => onComplete(carry, carry === "next" ? nextId : undefined)}>
+          <button onClick={submit} disabled={startNext && !nextName.trim()}>
             <Icon name="check" size={15} /> Complete sprint
           </button>
         </div>
@@ -589,8 +655,23 @@ export function Board({
     toast(`${ids.length} card${ids.length === 1 ? "" : "s"} → ${where}`);
   }
 
-  async function completeSprint(carry: Carry, nextId?: string) {
+  async function completeSprint(action: CompleteAction) {
     if (!selectedSprint) return;
+    // "new": create the following sprint first, then carry open cards into it.
+    let createdId: string | undefined;
+    if (action.kind === "new") {
+      const { data, error } = await api.POST("/v1/spaces/{space_id}/sprints", {
+        params: { path: { space_id: spaceId } },
+        body: { name: action.name, starts_on: action.starts_on, ends_on: action.ends_on },
+      });
+      if (error || !data) {
+        toast(msg(error), "error");
+        return;
+      }
+      createdId = data.id;
+    }
+    const carry: Carry = action.kind === "new" ? "next" : action.carry;
+    const nextId = action.kind === "new" ? createdId : action.nextId;
     const { error } = await api.POST("/v1/sprints/{sprint_id}/complete", {
       params: { path: { sprint_id: selectedSprint.id } },
       body: { carry, next_sprint_id: nextId ?? null },
@@ -600,8 +681,10 @@ export function Board({
       toast(msg(error), "error");
       return;
     }
-    toast("Sprint completed");
-    // Follow the work: jump to the next sprint, or the backlog.
+    toast(
+      action.kind === "new" ? "Sprint completed · next sprint started" : "Sprint completed",
+    );
+    // Follow the work: into the new/next sprint, else the backlog.
     pickSprint(carry === "next" && nextId ? nextId : "backlog");
     load();
   }
