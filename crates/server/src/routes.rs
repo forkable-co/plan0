@@ -232,7 +232,7 @@ mod tests {
     use uuid::Uuid;
 
     /// A signed-up admin server with one space, for the MCP test. Needs DB.
-    async fn signed_up_with_space() -> anyhow::Result<(TestServer, String)> {
+    async fn signed_up_with_space() -> anyhow::Result<(TestServer, String, Router)> {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL for the ignored test");
         let pool = PgPool::connect(&url).await?;
         sqlx::migrate!("./migrations").run(&pool).await?;
@@ -250,7 +250,7 @@ mod tests {
             },
         };
         let router = build_router(state, sessions, 25 * 1024 * 1024, false);
-        let mut server = TestServer::new(router);
+        let mut server = TestServer::new(router.clone());
         server.save_cookies();
         let email = format!("a-{}@example.test", Uuid::new_v4());
         let org = format!("Org {}", Uuid::new_v4());
@@ -263,34 +263,70 @@ mod tests {
         let created = server.post("/v1/spaces").json(&json!({ "slug": slug, "name": "General" })).await;
         created.assert_status(StatusCode::CREATED);
         let space_id = created.json::<Value>()["id"].as_str().unwrap().to_string();
-        Ok((server, space_id))
+        Ok((server, space_id, router))
     }
 
-    // The MCP surface drives the same card commands as the UI, with write-scope gating. Needs DB.
+    // The MCP surface drives the same commands as the UI, and write capability
+    // comes from the API token's scope — not a client-supplied header. A
+    // read-only agent cannot mutate even if it names a write command. Needs DB.
     #[tokio::test]
     #[ignore]
     async fn mcp_commands_drive_cards_with_write_scope() -> anyhow::Result<()> {
-        let (server, space_id) = signed_up_with_space().await?;
+        let (server, space_id, router) = signed_up_with_space().await?;
 
-        // tools/list without write scope hides writing commands.
-        let list = server.post("/v1/mcp").json(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await;
+        // Mint two tokens via the session: one read-only (the default), one write.
+        let ro = server.post("/v1/tokens").json(&json!({ "name": "ro" })).await;
+        ro.assert_status(StatusCode::CREATED);
+        assert_eq!(ro.json::<Value>()["scope"], json!("read"), "tokens default to least privilege");
+        let read_token = ro.json::<Value>()["token"].as_str().unwrap().to_string();
+
+        let rw = server.post("/v1/tokens").json(&json!({ "name": "rw", "scope": "write" })).await;
+        rw.assert_status(StatusCode::CREATED);
+        assert_eq!(rw.json::<Value>()["scope"], json!("write"));
+        let write_token = rw.json::<Value>()["token"].as_str().unwrap().to_string();
+
+        // Cookieless client: authenticates purely by bearer token (the agent case).
+        let api = TestServer::new(router);
+        let bearer = |t: &str| format!("Bearer {t}");
+
+        // Read token: tools/list hides writing commands.
+        let list = api
+            .post("/v1/mcp")
+            .add_header("authorization", bearer(&read_token).as_str())
+            .json(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
+            .await;
         list.assert_status_ok();
         let names: Vec<String> = list.json::<Value>()["result"]["tools"]
             .as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
-        assert!(names.contains(&"card.list".to_string()), "read command is listed");
-        assert!(!names.contains(&"card.create".to_string()), "write command hidden without scope");
+        assert!(names.contains(&"card.list".to_string()), "read command is listed for a read token");
+        assert!(!names.contains(&"card.create".to_string()), "write command hidden for a read token");
 
         let call = json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
             "params":{"name":"card.create","arguments":{"space_id": space_id, "title":"From MCP"}}});
 
-        // Denied without write scope — even though the agent names the command.
-        let denied = server.post("/v1/mcp").json(&call).await;
-        assert_eq!(denied.json::<Value>()["result"]["isError"], json!(true), "denied without write scope");
+        // Read token is denied the write command — nothing it can send grants it write.
+        let denied = api
+            .post("/v1/mcp")
+            .add_header("authorization", bearer(&read_token).as_str())
+            .json(&call)
+            .await;
+        assert_eq!(denied.json::<Value>()["result"]["isError"], json!(true), "read token denied the write");
 
-        // Succeeds with write scope.
-        let ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&call).await;
+        // The same read token is barred from writing over plain REST, too (403 at the gate).
+        api.post(&format!("/v1/spaces/{space_id}/cards"))
+            .add_header("authorization", bearer(&read_token).as_str())
+            .json(&json!({ "title": "via REST" }))
+            .await
+            .assert_status(StatusCode::FORBIDDEN);
+
+        // Write token: the write command succeeds.
+        let ok = api
+            .post("/v1/mcp")
+            .add_header("authorization", bearer(&write_token).as_str())
+            .json(&call)
+            .await;
         ok.assert_status_ok();
-        assert_eq!(ok.json::<Value>()["result"]["isError"], json!(false));
+        assert_eq!(ok.json::<Value>()["result"]["isError"], json!(false), "write token may create");
 
         // The card is really there via the normal REST read — the same single write path as the UI.
         let cards = server.get(&format!("/v1/spaces/{space_id}/cards")).await;
@@ -300,37 +336,34 @@ mod tests {
             "the MCP-created card is visible through REST"
         );
 
-        // The registry also covers epics: create one over MCP (write scope) and see it via REST.
+        // Epics, sprints and programmes are on the registry too (write token).
         let epic_call = json!({"jsonrpc":"2.0","id":4,"method":"tools/call",
             "params":{"name":"epic.create","arguments":{"space_id": space_id, "title":"Epic via MCP"}}});
-        let epic_ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&epic_call).await;
-        epic_ok.assert_status_ok();
-        assert_eq!(epic_ok.json::<Value>()["result"]["isError"], json!(false));
-        let epics = server.get(&format!("/v1/spaces/{space_id}/epics")).await;
-        epics.assert_status_ok();
+        let epic_ok = api.post("/v1/mcp").add_header("authorization", bearer(&write_token).as_str()).json(&epic_call).await;
+        assert_eq!(epic_ok.json::<Value>()["result"]["isError"], json!(false), "epic.create over MCP");
         assert!(
-            epics.json::<Value>().as_array().unwrap().iter().any(|e| e["title"] == json!("Epic via MCP")),
+            server.get(&format!("/v1/spaces/{space_id}/epics")).await.json::<Value>()
+                .as_array().unwrap().iter().any(|e| e["title"] == json!("Epic via MCP")),
             "the MCP-created epic is visible through REST"
         );
 
-        // Sprints and programmes are on the registry too.
         let sprint_call = json!({"jsonrpc":"2.0","id":5,"method":"tools/call",
             "params":{"name":"sprint.create","arguments":{"space_id": space_id, "name":"Sprint via MCP"}}});
-        let sprint_ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&sprint_call).await;
+        let sprint_ok = api.post("/v1/mcp").add_header("authorization", bearer(&write_token).as_str()).json(&sprint_call).await;
         assert_eq!(sprint_ok.json::<Value>()["result"]["isError"], json!(false), "sprint.create over MCP");
-        let sprints = server.get(&format!("/v1/spaces/{space_id}/sprints")).await;
         assert!(
-            sprints.json::<Value>().as_array().unwrap().iter().any(|s| s["name"] == json!("Sprint via MCP")),
+            server.get(&format!("/v1/spaces/{space_id}/sprints")).await.json::<Value>()
+                .as_array().unwrap().iter().any(|s| s["name"] == json!("Sprint via MCP")),
             "the MCP-created sprint is visible through REST"
         );
 
         let prog_call = json!({"jsonrpc":"2.0","id":6,"method":"tools/call",
             "params":{"name":"programme.create","arguments":{"name":"Programme via MCP"}}});
-        let prog_ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&prog_call).await;
+        let prog_ok = api.post("/v1/mcp").add_header("authorization", bearer(&write_token).as_str()).json(&prog_call).await;
         assert_eq!(prog_ok.json::<Value>()["result"]["isError"], json!(false), "programme.create over MCP");
-        let progs = server.get("/v1/programmes").await;
         assert!(
-            progs.json::<Value>().as_array().unwrap().iter().any(|p| p["name"] == json!("Programme via MCP")),
+            server.get("/v1/programmes").await.json::<Value>()
+                .as_array().unwrap().iter().any(|p| p["name"] == json!("Programme via MCP")),
             "the MCP-created programme is visible through REST"
         );
         Ok(())
