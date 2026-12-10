@@ -107,7 +107,7 @@ pub async fn list_programmes(
     require_org(&state, &u, "view").await?;
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
     let sql = format!("select {RETURNING} from programmes order by position, created_at");
-    let rows = sqlx::query_as::<_, Programme>(&sql).fetch_all(&mut *tx).await?;
+    let rows = sqlx::query_as::<_, Programme>(sqlx::AssertSqlSafe(sql)).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(rows))
 }
@@ -132,7 +132,7 @@ pub async fn create_programme(
            (select coalesce(max(position), 0) + 1 from programmes)) \
          returning {RETURNING}"
     );
-    let row = sqlx::query_as::<_, Programme>(&sql)
+    let row = sqlx::query_as::<_, Programme>(sqlx::AssertSqlSafe(sql))
         .bind(u.tenant_id)
         .bind(&req.name)
         .bind(&req.description)
@@ -166,7 +166,7 @@ pub async fn update_programme(
            starts_on = cast($5 as date), ends_on = cast($6 as date), position = $7 \
          where id = $8 returning {RETURNING}"
     );
-    let row = sqlx::query_as::<_, Programme>(&sql)
+    let row = sqlx::query_as::<_, Programme>(sqlx::AssertSqlSafe(sql))
         .bind(&req.name)
         .bind(&req.description)
         .bind(&req.color)

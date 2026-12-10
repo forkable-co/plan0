@@ -108,7 +108,7 @@ pub async fn upload_attachment(
         .bind(u.user_id)
         .execute(&mut *tx)
         .await?;
-        let row = sqlx::query_as::<_, Attachment>(&format!("{SELECT_META} where id = $1"))
+        let row = sqlx::query_as::<_, Attachment>(sqlx::AssertSqlSafe(format!("{SELECT_META} where id = $1")))
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
@@ -141,9 +141,9 @@ pub async fn list_attachments(
         return Err(AppError::Forbidden);
     }
     let mut tx = crate::db::begin_tenant(&state.pool, u.tenant_id).await?;
-    let rows = sqlx::query_as::<_, Attachment>(&format!(
+    let rows = sqlx::query_as::<_, Attachment>(sqlx::AssertSqlSafe(format!(
         "{SELECT_META} where page_id = $1 order by created_at"
-    ))
+    )))
     .bind(page_id)
     .fetch_all(&mut *tx)
     .await?;

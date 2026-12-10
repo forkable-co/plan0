@@ -120,7 +120,7 @@ pub async fn list_sprints(
     let sql = format!(
         "select {RETURNING} from sprints where space_id = $1 order by position, created_at"
     );
-    let sprints = sqlx::query_as::<_, Sprint>(&sql)
+    let sprints = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
         .bind(space_id)
         .fetch_all(&mut *tx)
         .await?;
@@ -151,7 +151,7 @@ pub async fn create_sprint(
            (select coalesce(max(position), 0) + 1 from sprints where space_id = $2)) \
          returning {RETURNING}"
     );
-    let sprint = sqlx::query_as::<_, Sprint>(&sql)
+    let sprint = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
         .bind(tenant)
         .bind(space_id)
         .bind(&req.name)
@@ -186,7 +186,7 @@ pub async fn update_sprint(
            starts_on = cast($4 as date), ends_on = cast($5 as date), position = $6 \
          where id = $7 returning {RETURNING}"
     );
-    let sprint = sqlx::query_as::<_, Sprint>(&sql)
+    let sprint = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
         .bind(&req.name)
         .bind(&req.goal)
         .bind(&req.status)
@@ -297,7 +297,7 @@ pub async fn complete_sprint(
     }
 
     let sql = format!("update sprints set status = 'completed' where id = $1 returning {RETURNING}");
-    let sprint = sqlx::query_as::<_, Sprint>(&sql)
+    let sprint = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
         .bind(sprint_id)
         .fetch_one(&mut *tx)
         .await?;
