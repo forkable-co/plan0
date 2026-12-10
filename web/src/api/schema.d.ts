@@ -845,6 +845,11 @@ export interface components {
             labels: components["schemas"]["Label"][];
             /** Format: double */
             position: number;
+            /**
+             * Format: int32
+             * @description Priority for backlog ordering: 0 none … 4 urgent.
+             */
+            priority: number;
             /** Format: uuid */
             space_id: string;
             /**
@@ -889,6 +894,8 @@ export interface components {
             epic_id?: string | null;
             /** Format: int32 */
             estimate?: number | null;
+            /** Format: int32 */
+            priority?: number;
             /** Format: uuid */
             sprint_id?: string | null;
             status?: string;
@@ -1180,6 +1187,8 @@ export interface components {
             labels?: components["schemas"]["Label"][];
             /** Format: double */
             position: number;
+            /** Format: int32 */
+            priority?: number;
             /** Format: uuid */
             sprint_id?: string | null;
             status: string;

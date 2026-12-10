@@ -53,6 +53,17 @@ export function swatch(color?: string | null): Swatch {
   return EPIC_COLORS[color ?? "slate"] ?? EPIC_COLORS.slate;
 }
 
+// Card priority 0..4. index 0 (none) shows no indicator.
+const PRIO: ({ label: string; color: string } | null)[] = [
+  null,
+  { label: "Low", color: "#64748b" },
+  { label: "Medium", color: "#2b86d6" },
+  { label: "High", color: "#cf8a1a" },
+  { label: "Urgent", color: "#d6456f" },
+];
+const prioCmp = (a: Card, b: Card) =>
+  (b.priority ?? 0) - (a.priority ?? 0) || a.position - b.position;
+
 const EPIC_STATUS: { key: string; label: string }[] = [
   { key: "planned", label: "Planned" },
   { key: "active", label: "Active" },
@@ -545,6 +556,7 @@ export function Board({
         assignee_id: next.assignee_id ?? null,
         due_date: next.due_date ?? null,
         estimate: next.estimate ?? null,
+        priority: next.priority ?? 0,
         labels: next.labels ?? [],
         checklist: next.checklist ?? [],
       },
@@ -665,7 +677,10 @@ export function Board({
   // Sprint-planning layout: a specific sprint is selected and we're not in
   // epic-swimlane mode. Shows a backlog you can drag cards into/out of.
   const sprintView = !!selectedSprint && !grouped;
-  const backlogCards = useMemo(() => cards.filter((c) => !c.sprint_id), [cards]);
+  const backlogCards = useMemo(
+    () => cards.filter((c) => !c.sprint_id).sort(prioCmp),
+    [cards],
+  );
 
   // Points (estimates): committed vs done for the open sprint, and a velocity
   // figure averaged over completed sprints' delivered points.
@@ -810,11 +825,13 @@ export function Board({
                 </div>
                 <div className="board">
                   {COLUMNS.map((col) => {
-                    const items = cards.filter(
-                      (c) =>
-                        c.status === col.key &&
-                        (lane.key === "none" ? !c.epic_id : c.epic_id === lane.key),
-                    );
+                    const items = cards
+                      .filter(
+                        (c) =>
+                          c.status === col.key &&
+                          (lane.key === "none" ? !c.epic_id : c.epic_id === lane.key),
+                      )
+                      .sort(prioCmp);
                     return (
                       <Column
                         key={col.key}
@@ -853,7 +870,7 @@ export function Board({
             </BacklogColumn>
             <div className="board sprint-board">
               {COLUMNS.map((col) => {
-                const items = visible.filter((c) => c.status === col.key);
+                const items = visible.filter((c) => c.status === col.key).sort(prioCmp);
                 return (
                   <Column
                     key={col.key}
@@ -1197,11 +1214,13 @@ function CardChip({
   const checked = checklist.filter((i) => i.done).length;
   const due = dueMeta(card.due_date, card.status === "done");
   const hasEstimate = card.estimate != null;
+  const prio = PRIO[card.priority ?? 0];
   const hasMeta =
     (epic && !hideEpic) ||
     assignee ||
     due ||
     hasEstimate ||
+    prio ||
     checklist.length > 0 ||
     (card.description?.length ?? 0) > 0;
   return (
@@ -1247,6 +1266,11 @@ function CardChip({
       <div className="chip-title">{card.title}</div>
       {hasMeta && (
         <div className="chip-meta">
+          {prio && (
+            <span className="prio-flag" style={{ color: prio.color }} title={`${prio.label} priority`}>
+              <Icon name="flag" size={12} />
+            </span>
+          )}
           {epic && !hideEpic && <EpicChip epic={epic} small />}
           {hasEstimate && (
             <span className="pts-badge" title="Estimate (points)">
@@ -1394,6 +1418,19 @@ function CardDrawer({
                 })
               }
             />
+          </label>
+          <label className="drawer-field">
+            <span className="df-label">Priority</span>
+            <select
+              value={card.priority ?? 0}
+              onChange={(e) => onPatch({ priority: Number(e.target.value) })}
+            >
+              <option value={0}>None</option>
+              <option value={1}>Low</option>
+              <option value={2}>Medium</option>
+              <option value={3}>High</option>
+              <option value={4}>Urgent</option>
+            </select>
           </label>
         </div>
 
