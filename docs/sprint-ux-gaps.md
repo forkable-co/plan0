@@ -38,8 +38,9 @@ end-of-sprint ritual.
    → a floating bar bulk-moves them to a sprint or the backlog in one action.
 8. [ ] **Sprint history / velocity view** — *med / med.* Past sprints with
    completion % and a trend.
-9. [ ] **Prioritized backlog** — *med / med.* Priority + ranking so planning pulls
-   from an ordered list.
+9. [x] **Prioritized backlog** — *med / med.* Done: cards have a priority (none →
+   urgent) with a coloured flag on the face; columns/backlog sort by priority then
+   position. (Manual drag-ranking within a column is a later nicety.)
 10. [ ] **Keyboard shortcuts** — *med / higher.* Linear's speed comes from this;
     plan0 is mouse-driven.
 

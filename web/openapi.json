@@ -2707,6 +2707,7 @@
           "status",
           "position",
           "description",
+          "priority",
           "labels",
           "checklist"
         ],
@@ -2764,6 +2765,11 @@
           "position": {
             "type": "number",
             "format": "double"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Priority for backlog ordering: 0 none … 4 urgent."
           },
           "space_id": {
             "type": "string",
@@ -2887,6 +2893,10 @@
               "integer",
               "null"
             ],
+            "format": "int32"
+          },
+          "priority": {
+            "type": "integer",
             "format": "int32"
           },
           "sprint_id": {
@@ -3837,6 +3847,10 @@
           "position": {
             "type": "number",
             "format": "double"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
           },
           "sprint_id": {
             "type": [

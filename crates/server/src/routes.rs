@@ -463,7 +463,7 @@ mod tests {
             .put(&format!("/v1/cards/{card_id}"))
             .json(&json!({
                 "title": "First task", "status": "doing", "position": 1.0,
-                "due_date": "2026-12-20", "estimate": 5,
+                "due_date": "2026-12-20", "estimate": 5, "priority": 3,
                 "labels": [{ "text": "urgent", "color": "rose" }],
                 "checklist": [{ "text": "spec", "done": true }]
             }))
@@ -472,6 +472,7 @@ mod tests {
         let moved: Value = moved.json();
         assert_eq!(moved["due_date"], json!("2026-12-20"));
         assert_eq!(moved["estimate"], json!(5));
+        assert_eq!(moved["priority"], json!(3));
         assert_eq!(moved["labels"][0]["color"], json!("rose"));
         assert_eq!(moved["checklist"][0]["done"], json!(true));
         let cards: Value = server.get(&cards_path).await.json();
