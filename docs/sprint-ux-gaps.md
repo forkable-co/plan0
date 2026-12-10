@@ -14,9 +14,10 @@ end-of-sprint ritual.
 
 ## Ranked gaps
 
-1. [ ] **End-of-sprint close-out flow** — *high / med.* A "Complete sprint" action:
-   move incomplete cards → next sprint / backlog / keep, show a summary, mark it
-   completed, activate the next. (Notion-style.)
+1. [x] **End-of-sprint close-out flow** — *high / med.* Done: "Complete sprint"
+   from the header opens a dialog (summary + move incomplete → next sprint /
+   backlog / keep), marks it completed, and follows the work. `POST
+   /v1/sprints/{id}/complete`.
 2. [ ] **Trajectory / burndown** — *high / med-high.* Flat bar can't show on/off
    track. Needs a daily snapshot of sprint state (no history stored yet), else we
    can only show today's split.

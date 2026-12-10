@@ -139,18 +139,27 @@ function currentSprint(sprints: Sprint[]): Sprint | undefined {
   return byDate[0] ?? sprints.find((s) => s.status === "active");
 }
 
-function SprintHeader({ sprint, seg }: { sprint: Sprint; seg: Seg }) {
+function SprintHeader({
+  sprint,
+  seg,
+  onComplete,
+}: {
+  sprint: Sprint;
+  seg: Seg;
+  onComplete?: () => void;
+}) {
   const dl = daysLeft(sprint.ends_on);
   const p = seg.total === 0 ? 0 : Math.round((seg.done / seg.total) * 100);
+  const completed = sprint.status === "completed";
   return (
     <div className="sprint-header">
       <div className="sh-row">
-        <span className="as-badge">
-          <Icon name="calendar" size={13} /> Sprint
+        <span className={"as-badge" + (completed ? " muted" : "")}>
+          <Icon name="calendar" size={13} /> {completed ? "Completed" : "Sprint"}
         </span>
         <span className="sh-name">{sprint.name}</span>
         <span className="sprint-dates">{fmtRange(sprint.starts_on, sprint.ends_on)}</span>
-        {dl !== null && (
+        {!completed && dl !== null && (
           <span className={"sh-days" + (dl < 0 ? " over" : dl <= 2 ? " soon" : "")}>
             {dl < 0
               ? `ended ${-dl}d ago`
@@ -162,9 +171,118 @@ function SprintHeader({ sprint, seg }: { sprint: Sprint; seg: Seg }) {
         <span className="sh-prog">
           {seg.done}/{seg.total} done · {p}%
         </span>
+        {onComplete && !completed && (
+          <button className="ghost sh-complete" onClick={onComplete}>
+            <Icon name="check" size={14} /> Complete sprint
+          </button>
+        )}
       </div>
       {sprint.goal && <div className="sh-goal">{sprint.goal}</div>}
       <SegBar seg={seg} big />
+    </div>
+  );
+}
+
+type Carry = "next" | "backlog" | "keep";
+
+function CompleteSprintModal({
+  sprint,
+  seg,
+  sprints,
+  onComplete,
+  onClose,
+}: {
+  sprint: Sprint;
+  seg: Seg;
+  sprints: Sprint[];
+  onComplete: (carry: Carry, nextId?: string) => void;
+  onClose: () => void;
+}) {
+  const incomplete = seg.total - seg.done;
+  const others = sprints
+    .filter((s) => s.id !== sprint.id && s.status !== "completed")
+    .sort((a, b) => (a.starts_on ?? "").localeCompare(b.starts_on ?? ""));
+  const [carry, setCarry] = useState<Carry>(others.length ? "next" : "backlog");
+  const [nextId, setNextId] = useState(others[0]?.id ?? "");
+
+  return (
+    <div className="drawer-scrim" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Complete {sprint.name}</h3>
+          <button className="btn-icon" onClick={onClose} title="Close">
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <p className="modal-sub">
+          <b>{seg.done}</b> done · <b>{incomplete}</b> still open.
+          {incomplete > 0
+            ? " Where should the open cards go?"
+            : " Everything's done — nice."}
+        </p>
+
+        {incomplete > 0 && (
+          <div className="carry-opts">
+            <label className={"carry-opt" + (carry === "next" ? " on" : "") + (others.length ? "" : " disabled")}>
+              <input
+                type="radio"
+                name="carry"
+                checked={carry === "next"}
+                disabled={!others.length}
+                onChange={() => setCarry("next")}
+              />
+              <span className="carry-main">
+                Move to next sprint
+                {others.length ? (
+                  <select
+                    value={nextId}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      setNextId(e.target.value);
+                      setCarry("next");
+                    }}
+                  >
+                    {others.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="faint"> — no other sprint yet</span>
+                )}
+              </span>
+            </label>
+            <label className={"carry-opt" + (carry === "backlog" ? " on" : "")}>
+              <input
+                type="radio"
+                name="carry"
+                checked={carry === "backlog"}
+                onChange={() => setCarry("backlog")}
+              />
+              <span className="carry-main">Move to the backlog</span>
+            </label>
+            <label className={"carry-opt" + (carry === "keep" ? " on" : "")}>
+              <input
+                type="radio"
+                name="carry"
+                checked={carry === "keep"}
+                onChange={() => setCarry("keep")}
+              />
+              <span className="carry-main">Keep them in this sprint</span>
+            </label>
+          </div>
+        )}
+
+        <div className="modal-foot">
+          <button className="ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button onClick={() => onComplete(carry, carry === "next" ? nextId : undefined)}>
+            <Icon name="check" size={15} /> Complete sprint
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -238,6 +356,7 @@ export function Board({
   const [sprintPicked, setSprintPicked] = useState(!!initialSprint);
   const [grouped, setGrouped] = useState(false);
   const [openCard, setOpenCard] = useState<string | null>(null);
+  const [completeOpen, setCompleteOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -328,6 +447,23 @@ export function Board({
     setOpenCard((o) => (o === id ? null : o));
     load();
     toast("Card deleted");
+  }
+
+  async function completeSprint(carry: Carry, nextId?: string) {
+    if (!selectedSprint) return;
+    const { error } = await api.POST("/v1/sprints/{sprint_id}/complete", {
+      params: { path: { sprint_id: selectedSprint.id } },
+      body: { carry, next_sprint_id: nextId ?? null },
+    });
+    setCompleteOpen(false);
+    if (error) {
+      toast(msg(error), "error");
+      return;
+    }
+    toast("Sprint completed");
+    // Follow the work: jump to the next sprint, or the backlog.
+    pickSprint(carry === "next" && nextId ? nextId : "backlog");
+    load();
   }
 
   function moveCard(
@@ -476,6 +612,17 @@ export function Board({
         <SprintHeader
           sprint={selectedSprint}
           seg={sprintSeg ?? { done: 0, doing: 0, todo: 0, total: 0 }}
+          onComplete={() => setCompleteOpen(true)}
+        />
+      )}
+
+      {completeOpen && selectedSprint && (
+        <CompleteSprintModal
+          sprint={selectedSprint}
+          seg={sprintSeg ?? { done: 0, doing: 0, todo: 0, total: 0 }}
+          sprints={sprints}
+          onComplete={completeSprint}
+          onClose={() => setCompleteOpen(false)}
         />
       )}
 

@@ -216,3 +216,76 @@ pub async fn delete_sprint(
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// What to do with the sprint's unfinished (status != done) cards on close.
+#[derive(Deserialize, ToSchema)]
+pub struct CompleteSprint {
+    /// "next" (move to `next_sprint_id`), "backlog" (clear sprint), or "keep".
+    carry: String,
+    #[serde(default)]
+    next_sprint_id: Option<Uuid>,
+}
+
+#[utoipa::path(post, path = "/v1/sprints/{sprint_id}/complete", request_body = CompleteSprint,
+    tag = "sprints", params(("sprint_id" = Uuid, Path, description = "Sprint id")),
+    responses((status = 200, body = Sprint), (status = 400), (status = 401), (status = 403), (status = 404)))]
+pub async fn complete_sprint(
+    State(state): State<AppState>,
+    session: Session,
+    Path(sprint_id): Path<Uuid>,
+    Json(req): Json<CompleteSprint>,
+) -> Result<Json<Sprint>, AppError> {
+    if !matches!(req.carry.as_str(), "next" | "backlog" | "keep") {
+        return Err(AppError::BadRequest("carry must be next, backlog or keep"));
+    }
+    let tenant = require_sprint_space(&state, &session, sprint_id, "edit").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
+
+    let space_id: Uuid = sqlx::query_scalar("select space_id from sprints where id = $1")
+        .bind(sprint_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+    // Move unfinished cards per the chosen option (finished cards stay put).
+    match req.carry.as_str() {
+        "next" => {
+            let Some(next) = req.next_sprint_id else {
+                return Err(AppError::BadRequest("next_sprint_id required when carry = next"));
+            };
+            // The target sprint must be a different sprint in the same space.
+            let ok: Option<Uuid> =
+                sqlx::query_scalar("select id from sprints where id = $1 and space_id = $2")
+                    .bind(next)
+                    .bind(space_id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            if ok.is_none() || next == sprint_id {
+                return Err(AppError::BadRequest("next_sprint_id is not a sprint in this space"));
+            }
+            sqlx::query(
+                "update cards set sprint_id = $1 where sprint_id = $2 and status <> 'done'",
+            )
+            .bind(next)
+            .bind(sprint_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        "backlog" => {
+            sqlx::query(
+                "update cards set sprint_id = null where sprint_id = $1 and status <> 'done'",
+            )
+            .bind(sprint_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        _ => {}
+    }
+
+    let sql = format!("update sprints set status = 'completed' where id = $1 returning {RETURNING}");
+    let sprint = sqlx::query_as::<_, Sprint>(&sql)
+        .bind(sprint_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(sprint))
+}
