@@ -32,8 +32,10 @@ end-of-sprint ritual.
    status kept as a fallback/override). Removes the drift between dates and status.
 5. [x] **Segmented progress bar** — *med / low.* Done: sprint & epic bars now split
    into done / in-progress / to-do so the sprint's shape is visible at a glance.
-6. [ ] **Auto-recurring sprints** — *med / med.* Generate the next sprint on a
-   cadence instead of hand-making each.
+6. [x] **Auto-recurring sprints** — *med / med.* Done (folded into close-out): the
+   Complete-sprint dialog can "start the next sprint" — it creates the following
+   sprint dated to follow on (same length, name auto-incremented) and carries the
+   open cards into it.
 7. [x] **Bulk sprint planning** — *med / med.* Done: select cards (hover checkbox)
    → a floating bar bulk-moves them to a sprint or the backlog in one action.
 8. [x] **Sprint history / velocity view** — *med / med.* Done: a Sprint history

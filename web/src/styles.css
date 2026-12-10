@@ -1029,13 +1029,22 @@ li.muted:hover { background: transparent; }
 }
 .carry-opt.on { border-color: var(--accent); background: var(--accent-weak); }
 .carry-opt.disabled { opacity: 0.55; cursor: not-allowed; }
-.carry-opt input[type="radio"] {
+.carry-opt input[type="radio"],
+.carry-opt input[type="checkbox"] {
   width: 16px;
   height: 16px;
   flex: none;
   margin: 0;
   accent-color: var(--accent);
 }
+.carry-opt.start-next { align-items: flex-start; margin-bottom: 12px; }
+.carry-opt.start-next input[type="checkbox"] { margin-top: 2px; }
+.sn-main { flex-direction: column; align-items: stretch; gap: 7px; }
+.sn-main > span:first-child { font-weight: 550; }
+.sn-name { margin: 0; }
+.sn-dates { font-size: 12px; }
+.sn-note { margin: -4px 0 16px; font-size: 12.5px; color: var(--muted); }
+.sn-note b { color: var(--ink); }
 .carry-main { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 13.5px; }
 .carry-main select { margin: 0; width: auto; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; }
