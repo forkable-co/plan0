@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::require_user;
+use crate::auth::{CurrentUser, require_user};
 use crate::authz::{ObjType, ObjectRef};
 use crate::error::AppError;
 
@@ -70,18 +70,127 @@ const RETURNING: &str = "id, tenant_id, space_id, name, goal, status, \
      to_char(starts_on, 'YYYY-MM-DD') as starts_on, \
      to_char(ends_on, 'YYYY-MM-DD') as ends_on, position";
 
-async fn require_space(
+/// Check `perm` on a sprint's parent space, by the sprint id (user-based; for the command cores).
+async fn authorize_sprint(
     state: &AppState,
-    session: &Session,
-    space_id: Uuid,
+    user: CurrentUser,
+    sprint_id: Uuid,
     perm: &str,
-) -> Result<Uuid, AppError> {
-    let u = require_user(session).await?;
+) -> Result<(), AppError> {
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
+    let space_id: Option<Uuid> = sqlx::query_scalar("select space_id from sprints where id = $1")
+        .bind(sprint_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let Some(space_id) = space_id else {
+        return Err(AppError::NotFound);
+    };
     let space = ObjectRef::new(ObjType::Space, space_id);
-    if !state.authz.check(u.tenant_id, u.user_id, perm, space).await? {
+    if !state.authz.check(user.tenant_id, user.user_id, perm, space).await? {
         return Err(AppError::Forbidden);
     }
-    Ok(u.tenant_id)
+    Ok(())
+}
+
+/// List a space's sprints (requires `view`). Shared by the REST handler and the command layer.
+pub(crate) async fn list_sprints_core(
+    state: &AppState,
+    user: CurrentUser,
+    space_id: Uuid,
+) -> Result<Vec<Sprint>, AppError> {
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(user.tenant_id, user.user_id, "view", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
+    let sql = format!("select {RETURNING} from sprints where space_id = $1 order by position, created_at");
+    let sprints = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
+        .bind(space_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(sprints)
+}
+
+/// Create a sprint (requires `edit`). Shared by the REST handler and the command layer.
+pub(crate) async fn create_sprint_core(
+    state: &AppState,
+    user: CurrentUser,
+    space_id: Uuid,
+    req: CreateSprint,
+) -> Result<Sprint, AppError> {
+    if !valid_state(&req.status) {
+        return Err(AppError::BadRequest("status must be upcoming, active or completed"));
+    }
+    let space = ObjectRef::new(ObjType::Space, space_id);
+    if !state.authz.check(user.tenant_id, user.user_id, "edit", space).await? {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
+    let sql = format!(
+        "insert into sprints \
+           (tenant_id, space_id, name, goal, status, starts_on, ends_on, position) \
+         values ($1, $2, $3, $4, $5, cast($6 as date), cast($7 as date), \
+           (select coalesce(max(position), 0) + 1 from sprints where space_id = $2)) \
+         returning {RETURNING}"
+    );
+    let sprint = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
+        .bind(user.tenant_id)
+        .bind(space_id)
+        .bind(&req.name)
+        .bind(&req.goal)
+        .bind(&req.status)
+        .bind(&req.starts_on)
+        .bind(&req.ends_on)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(sprint)
+}
+
+/// Update a sprint (requires `edit` on its space). Shared by the REST handler and the command layer.
+pub(crate) async fn update_sprint_core(
+    state: &AppState,
+    user: CurrentUser,
+    sprint_id: Uuid,
+    req: UpdateSprint,
+) -> Result<Sprint, AppError> {
+    if !valid_state(&req.status) {
+        return Err(AppError::BadRequest("status must be upcoming, active or completed"));
+    }
+    authorize_sprint(state, user, sprint_id, "edit").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
+    let sql = format!(
+        "update sprints set name = $1, goal = $2, status = $3, \
+           starts_on = cast($4 as date), ends_on = cast($5 as date), position = $6 \
+         where id = $7 returning {RETURNING}"
+    );
+    let sprint = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
+        .bind(&req.name)
+        .bind(&req.goal)
+        .bind(&req.status)
+        .bind(&req.starts_on)
+        .bind(&req.ends_on)
+        .bind(req.position)
+        .bind(sprint_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(sprint)
+}
+
+/// Delete a sprint (requires `edit` on its space). Shared by the REST handler and the command layer.
+pub(crate) async fn delete_sprint_core(
+    state: &AppState,
+    user: CurrentUser,
+    sprint_id: Uuid,
+) -> Result<(), AppError> {
+    authorize_sprint(state, user, sprint_id, "edit").await?;
+    let mut tx = crate::db::begin_tenant(&state.pool, user.tenant_id).await?;
+    sqlx::query("delete from sprints where id = $1").bind(sprint_id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 async fn require_sprint_space(
@@ -115,17 +224,8 @@ pub async fn list_sprints(
     session: Session,
     Path(space_id): Path<Uuid>,
 ) -> Result<Json<Vec<Sprint>>, AppError> {
-    let tenant = require_space(&state, &session, space_id, "view").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
-    let sql = format!(
-        "select {RETURNING} from sprints where space_id = $1 order by position, created_at"
-    );
-    let sprints = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
-        .bind(space_id)
-        .fetch_all(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(Json(sprints))
+    let u = require_user(&session).await?;
+    Ok(Json(list_sprints_core(&state, u, space_id).await?))
 }
 
 #[utoipa::path(post, path = "/v1/spaces/{space_id}/sprints", request_body = CreateSprint,
@@ -137,32 +237,8 @@ pub async fn create_sprint(
     Path(space_id): Path<Uuid>,
     Json(req): Json<CreateSprint>,
 ) -> Result<(StatusCode, Json<Sprint>), AppError> {
-    if !valid_state(&req.status) {
-        return Err(AppError::BadRequest(
-            "status must be upcoming, active or completed",
-        ));
-    }
-    let tenant = require_space(&state, &session, space_id, "edit").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
-    let sql = format!(
-        "insert into sprints \
-           (tenant_id, space_id, name, goal, status, starts_on, ends_on, position) \
-         values ($1, $2, $3, $4, $5, cast($6 as date), cast($7 as date), \
-           (select coalesce(max(position), 0) + 1 from sprints where space_id = $2)) \
-         returning {RETURNING}"
-    );
-    let sprint = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
-        .bind(tenant)
-        .bind(space_id)
-        .bind(&req.name)
-        .bind(&req.goal)
-        .bind(&req.status)
-        .bind(&req.starts_on)
-        .bind(&req.ends_on)
-        .fetch_one(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(sprint)))
+    let u = require_user(&session).await?;
+    Ok((StatusCode::CREATED, Json(create_sprint_core(&state, u, space_id, req).await?)))
 }
 
 #[utoipa::path(put, path = "/v1/sprints/{sprint_id}", request_body = UpdateSprint, tag = "sprints",
@@ -174,30 +250,8 @@ pub async fn update_sprint(
     Path(sprint_id): Path<Uuid>,
     Json(req): Json<UpdateSprint>,
 ) -> Result<Json<Sprint>, AppError> {
-    if !valid_state(&req.status) {
-        return Err(AppError::BadRequest(
-            "status must be upcoming, active or completed",
-        ));
-    }
-    let tenant = require_sprint_space(&state, &session, sprint_id, "edit").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
-    let sql = format!(
-        "update sprints set name = $1, goal = $2, status = $3, \
-           starts_on = cast($4 as date), ends_on = cast($5 as date), position = $6 \
-         where id = $7 returning {RETURNING}"
-    );
-    let sprint = sqlx::query_as::<_, Sprint>(sqlx::AssertSqlSafe(sql))
-        .bind(&req.name)
-        .bind(&req.goal)
-        .bind(&req.status)
-        .bind(&req.starts_on)
-        .bind(&req.ends_on)
-        .bind(req.position)
-        .bind(sprint_id)
-        .fetch_one(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(Json(sprint))
+    let u = require_user(&session).await?;
+    Ok(Json(update_sprint_core(&state, u, sprint_id, req).await?))
 }
 
 #[utoipa::path(delete, path = "/v1/sprints/{sprint_id}", tag = "sprints",
@@ -209,13 +263,8 @@ pub async fn delete_sprint(
     Path(sprint_id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     // Cards keep existing; their sprint_id is nulled by the FK (back to backlog).
-    let tenant = require_sprint_space(&state, &session, sprint_id, "edit").await?;
-    let mut tx = crate::db::begin_tenant(&state.pool, tenant).await?;
-    sqlx::query("delete from sprints where id = $1")
-        .bind(sprint_id)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
+    let u = require_user(&session).await?;
+    delete_sprint_core(&state, u, sprint_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

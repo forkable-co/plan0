@@ -312,6 +312,27 @@ mod tests {
             epics.json::<Value>().as_array().unwrap().iter().any(|e| e["title"] == json!("Epic via MCP")),
             "the MCP-created epic is visible through REST"
         );
+
+        // Sprints and programmes are on the registry too.
+        let sprint_call = json!({"jsonrpc":"2.0","id":5,"method":"tools/call",
+            "params":{"name":"sprint.create","arguments":{"space_id": space_id, "name":"Sprint via MCP"}}});
+        let sprint_ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&sprint_call).await;
+        assert_eq!(sprint_ok.json::<Value>()["result"]["isError"], json!(false), "sprint.create over MCP");
+        let sprints = server.get(&format!("/v1/spaces/{space_id}/sprints")).await;
+        assert!(
+            sprints.json::<Value>().as_array().unwrap().iter().any(|s| s["name"] == json!("Sprint via MCP")),
+            "the MCP-created sprint is visible through REST"
+        );
+
+        let prog_call = json!({"jsonrpc":"2.0","id":6,"method":"tools/call",
+            "params":{"name":"programme.create","arguments":{"name":"Programme via MCP"}}});
+        let prog_ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&prog_call).await;
+        assert_eq!(prog_ok.json::<Value>()["result"]["isError"], json!(false), "programme.create over MCP");
+        let progs = server.get("/v1/programmes").await;
+        assert!(
+            progs.json::<Value>().as_array().unwrap().iter().any(|p| p["name"] == json!("Programme via MCP")),
+            "the MCP-created programme is visible through REST"
+        );
         Ok(())
     }
 
