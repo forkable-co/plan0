@@ -299,6 +299,19 @@ mod tests {
             cards.json::<Value>().as_array().unwrap().iter().any(|c| c["title"] == json!("From MCP")),
             "the MCP-created card is visible through REST"
         );
+
+        // The registry also covers epics: create one over MCP (write scope) and see it via REST.
+        let epic_call = json!({"jsonrpc":"2.0","id":4,"method":"tools/call",
+            "params":{"name":"epic.create","arguments":{"space_id": space_id, "title":"Epic via MCP"}}});
+        let epic_ok = server.post("/v1/mcp").add_header("x-mcp-scope", "write").json(&epic_call).await;
+        epic_ok.assert_status_ok();
+        assert_eq!(epic_ok.json::<Value>()["result"]["isError"], json!(false));
+        let epics = server.get(&format!("/v1/spaces/{space_id}/epics")).await;
+        epics.assert_status_ok();
+        assert!(
+            epics.json::<Value>().as_array().unwrap().iter().any(|e| e["title"] == json!("Epic via MCP")),
+            "the MCP-created epic is visible through REST"
+        );
         Ok(())
     }
 
