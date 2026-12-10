@@ -698,6 +698,7 @@ li.muted:hover { background: transparent; }
 }
 .chip {
   display: block;
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 3px solid transparent;
@@ -711,6 +712,57 @@ li.muted:hover { background: transparent; }
 }
 .chip:hover { box-shadow: var(--shadow-md); }
 .chip:active { cursor: grabbing; }
+.chip.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.chip-select {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: #fff;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  cursor: pointer;
+}
+.chip:hover .chip-select { opacity: 1; }
+.chip-select.on { opacity: 1; background: var(--accent); border-color: var(--accent); }
+
+/* Floating bulk-action bar (multi-select) */
+.bulk-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--ink);
+  color: #fff;
+  padding: 8px 10px 8px 16px;
+  border-radius: 30px;
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+}
+.bulk-count { font-size: 13px; font-weight: 600; }
+.bulk-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.2); }
+.bulk-move { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
+.bulk-move select {
+  margin: 0;
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.bulk-bar .ghost { color: #d6ded8; border-color: rgba(255, 255, 255, 0.22); }
+.bulk-bar .ghost:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 .chip-title { overflow-wrap: anywhere; line-height: 1.4; }
 .chip-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .chip-spacer { flex: 1; }
