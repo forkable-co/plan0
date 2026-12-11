@@ -16,6 +16,7 @@ import {
 import { api } from "./api/client";
 import type { components } from "./api/schema";
 import { Icon } from "./icons";
+import { Select, DatePicker } from "./ui";
 import { useToast } from "./toast";
 import { PageEditor } from "./editor";
 import { msg, initialsOf } from "./util";
@@ -32,10 +33,10 @@ type Burndown = components["schemas"]["Burndown"];
 
 // Labels are English keys, translated at the render site via t(…) so they
 // follow a locale change (module-level t() would freeze the import-time value).
-const COLUMNS: { key: string; label: string }[] = [
-  { key: "todo", label: "To do" },
-  { key: "doing", label: "Doing" },
-  { key: "done", label: "Done" },
+const COLUMNS: { key: string; label: string; dot: string }[] = [
+  { key: "todo", label: "To do", dot: "#64748b" },
+  { key: "doing", label: "Doing", dot: "#2b86d6" },
+  { key: "done", label: "Done", dot: "#1f9d6b" },
 ];
 
 // Epic colour tokens → palette. `solid` is the dot/stripe, `soft` the chip
@@ -67,16 +68,16 @@ const PRIO: ({ label: string; color: string } | null)[] = [
 const prioCmp = (a: Card, b: Card) =>
   (b.priority ?? 0) - (a.priority ?? 0) || a.position - b.position;
 
-const EPIC_STATUS: { key: string; label: string }[] = [
-  { key: "planned", label: "Planned" },
-  { key: "active", label: "Active" },
-  { key: "done", label: "Done" },
+const EPIC_STATUS: { key: string; label: string; dot: string }[] = [
+  { key: "planned", label: "Planned", dot: "#64748b" },
+  { key: "active", label: "Active", dot: "#2b86d6" },
+  { key: "done", label: "Done", dot: "#1f9d6b" },
 ];
 
-const SPRINT_STATUS: { key: string; label: string }[] = [
-  { key: "upcoming", label: "Upcoming" },
-  { key: "active", label: "Active" },
-  { key: "completed", label: "Completed" },
+const SPRINT_STATUS: { key: string; label: string; dot: string }[] = [
+  { key: "upcoming", label: "Upcoming", dot: "#64748b" },
+  { key: "active", label: "Active", dot: "#2b86d6" },
+  { key: "completed", label: "Completed", dot: "#1f9d6b" },
 ];
 
 export function fmtRange(a?: string | null, b?: string | null): string {
@@ -415,20 +416,17 @@ function CompleteSprintModal({
                 <span className="carry-main">
                   {t("Move to next sprint")}
                   {others.length ? (
-                    <select
-                      value={nextId}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        setNextId(e.target.value);
-                        setCarry("next");
-                      }}
-                    >
-                      {others.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                    <span onClick={(e) => e.stopPropagation()}>
+                      <Select
+                        value={nextId}
+                        onChange={(v) => {
+                          setNextId(v);
+                          setCarry("next");
+                        }}
+                        options={others.map((s) => ({ value: s.id, label: s.name }))}
+                        ariaLabel={t("Target sprint")}
+                      />
+                    </span>
                   ) : (
                     <span className="faint"> {t("— no other sprint yet")}</span>
                   )}
@@ -833,16 +831,20 @@ export function Board({
         <div className="board-tools">
           <label className="field-inline">
             <Icon name="calendar" size={14} />
-            <select value={sprintFilter} onChange={(e) => pickSprint(e.target.value)}>
-              <option value="all">{t("All work")}</option>
-              <option value="backlog">{t("Backlog")}</option>
-              {sprints.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                  {s.status === "active" ? t(" (active)") : ""}
-                </option>
-              ))}
-            </select>
+            <Select
+              variant="ghost"
+              value={sprintFilter}
+              onChange={pickSprint}
+              ariaLabel={t("Filter by sprint")}
+              options={[
+                { value: "all", label: t("All work") },
+                { value: "backlog", label: t("Backlog") },
+                ...sprints.map((s) => ({
+                  value: s.id,
+                  label: `${s.name}${s.status === "active" ? t(" (active)") : ""}`,
+                })),
+              ]}
+            />
           </label>
           {sprintSeg && (
             <span className="sprint-progress" title={t("Cards done in this sprint")}>
@@ -851,15 +853,17 @@ export function Board({
           )}
           <label className="field-inline">
             <Icon name="layout" size={14} />
-            <select value={filterEpic} onChange={(e) => setFilterEpic(e.target.value)}>
-              <option value="all">{t("All epics")}</option>
-              {epics.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.title}
-                </option>
-              ))}
-              <option value="none">{t("No epic")}</option>
-            </select>
+            <Select
+              variant="ghost"
+              value={filterEpic}
+              onChange={setFilterEpic}
+              ariaLabel={t("Filter by epic")}
+              options={[
+                { value: "all", label: t("All epics") },
+                ...epics.map((e) => ({ value: e.id, label: e.title })),
+                { value: "none", label: t("No epic") },
+              ]}
+            />
           </label>
           <button
             type="button"
@@ -1030,23 +1034,21 @@ export function Board({
           <span className="bulk-sep" />
           <label className="bulk-move">
             {t("Move to")}
-            <select
+            <Select
+              variant="inverse"
               value=""
-              onChange={(e) => {
-                const v = e.target.value;
+              placeholder={t("choose…")}
+              ariaLabel={t("Move selected cards to")}
+              onChange={(v) => {
                 if (v) void bulkMove(v === "backlog" ? null : v);
               }}
-            >
-              <option value="">{t("choose…")}</option>
-              <option value="backlog">{t("Backlog")}</option>
-              {sprints
-                .filter((s) => s.status !== "completed")
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-            </select>
+              options={[
+                { value: "backlog", label: t("Backlog") },
+                ...sprints
+                  .filter((s) => s.status !== "completed")
+                  .map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
           </label>
           <button className="ghost" onClick={() => setSelected(new Set())}>
             {t("Clear")}
@@ -1511,17 +1513,13 @@ function CardDrawer({
     <div className="drawer-scrim" onClick={onClose}>
       <aside className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-head">
-          <select
+          <Select
             className="status-select"
             value={card.status}
-            onChange={(e) => onPatch({ status: e.target.value })}
-          >
-            {COLUMNS.map((c) => (
-              <option key={c.key} value={c.key}>
-                {t(c.label)}
-              </option>
-            ))}
-          </select>
+            ariaLabel={t("Status")}
+            onChange={(v) => onPatch({ status: v })}
+            options={COLUMNS.map((c) => ({ value: c.key, label: t(c.label), dot: c.dot }))}
+          />
           <button className="btn-icon" onClick={onClose} title={t("Close")}>
             <Icon name="close" size={18} />
           </button>
@@ -1538,52 +1536,46 @@ function CardDrawer({
         <div className="drawer-fields">
           <label className="drawer-field">
             <span className="df-label">{t("Epic")}</span>
-            <select
+            <Select
               value={card.epic_id ?? ""}
-              onChange={(e) => onPatch({ epic_id: e.target.value || null })}
-            >
-              <option value="">{t("None")}</option>
-              {epics.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.title}
-                </option>
-              ))}
-            </select>
+              ariaLabel={t("Epic")}
+              onChange={(v) => onPatch({ epic_id: v || null })}
+              options={[
+                { value: "", label: t("None") },
+                ...epics.map((e) => ({ value: e.id, label: e.title })),
+              ]}
+            />
           </label>
           <label className="drawer-field">
             <span className="df-label">{t("Sprint")}</span>
-            <select
+            <Select
               value={card.sprint_id ?? ""}
-              onChange={(e) => onPatch({ sprint_id: e.target.value || null })}
-            >
-              <option value="">{t("Backlog")}</option>
-              {sprints.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              ariaLabel={t("Sprint")}
+              onChange={(v) => onPatch({ sprint_id: v || null })}
+              options={[
+                { value: "", label: t("Backlog") },
+                ...sprints.map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
           </label>
           <label className="drawer-field">
             <span className="df-label">{t("Assignee")}</span>
-            <select
+            <Select
               value={card.assignee_id ?? ""}
-              onChange={(e) => onPatch({ assignee_id: e.target.value || null })}
-            >
-              <option value="">{t("Unassigned")}</option>
-              {members.map((m) => (
-                <option key={m.user_id} value={m.user_id}>
-                  {m.display_name}
-                </option>
-              ))}
-            </select>
+              ariaLabel={t("Assignee")}
+              onChange={(v) => onPatch({ assignee_id: v || null })}
+              options={[
+                { value: "", label: t("Unassigned") },
+                ...members.map((m) => ({ value: m.user_id, label: m.display_name })),
+              ]}
+            />
           </label>
           <label className="drawer-field">
             <span className="df-label">{t("Due date")}</span>
-            <input
-              type="date"
+            <DatePicker
               value={card.due_date ?? ""}
-              onChange={(e) => onPatch({ due_date: e.target.value || null })}
+              ariaLabel={t("Due date")}
+              onChange={(v) => onPatch({ due_date: v })}
             />
           </label>
           <label className="drawer-field est-field">
@@ -1602,16 +1594,16 @@ function CardDrawer({
           </label>
           <label className="drawer-field">
             <span className="df-label">{t("Priority")}</span>
-            <select
-              value={card.priority ?? 0}
-              onChange={(e) => onPatch({ priority: Number(e.target.value) })}
-            >
-              <option value={0}>{t("None")}</option>
-              <option value={1}>{t("Low")}</option>
-              <option value={2}>{t("Medium")}</option>
-              <option value={3}>{t("High")}</option>
-              <option value={4}>{t("Urgent")}</option>
-            </select>
+            <Select
+              value={String(card.priority ?? 0)}
+              ariaLabel={t("Priority")}
+              onChange={(v) => onPatch({ priority: Number(v) })}
+              options={PRIO.map((p, i) =>
+                p
+                  ? { value: String(i), label: t(p.label), dot: p.color }
+                  : { value: "0", label: t("None") },
+              )}
+            />
           </label>
         </div>
 
@@ -1883,31 +1875,25 @@ function EpicsManager({
                 }
               />
               {programmes.length > 0 && (
-                <select
+                <Select
+                  variant="ghost"
                   className="epic-programme"
                   value={ep.programme_id ?? ""}
-                  onChange={(e) => update(ep, { programme_id: e.target.value || null })}
-                  title={t("Rolls up into a programme")}
-                >
-                  <option value="">▲ {t("no programme")}</option>
-                  {programmes.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      ▲ {p.name}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel={t("Rolls up into a programme")}
+                  onChange={(v) => update(ep, { programme_id: v || null })}
+                  options={[
+                    { value: "", label: `▲ ${t("no programme")}` },
+                    ...programmes.map((p) => ({ value: p.id, label: `▲ ${p.name}` })),
+                  ]}
+                />
               )}
-              <select
+              <Select
                 className="epic-status"
                 value={ep.status}
-                onChange={(e) => update(ep, { status: e.target.value })}
-              >
-                {EPIC_STATUS.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {t(s.label)}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t("Status")}
+                onChange={(v) => update(ep, { status: v })}
+                options={EPIC_STATUS.map((s) => ({ value: s.key, label: t(s.label), dot: s.dot }))}
+              />
               {onOpen && (
                 <>
                   <SegBar seg={c} />
@@ -2044,17 +2030,13 @@ function SprintsManager({
               />
               {isCurrentSprint(sp) && <span className="current-badge">{t("Current")}</span>}
               <span className="sprint-dates">{fmtRange(sp.starts_on, sp.ends_on)}</span>
-              <select
+              <Select
                 className="epic-status"
                 value={sp.status}
-                onChange={(e) => update(sp, { status: e.target.value })}
-              >
-                {SPRINT_STATUS.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {t(s.label)}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t("Status")}
+                onChange={(v) => update(sp, { status: v })}
+                options={SPRINT_STATUS.map((s) => ({ value: s.key, label: t(s.label), dot: s.dot }))}
+              />
               {onOpen && (
                 <>
                   <SegBar seg={c} />
@@ -2087,17 +2069,17 @@ function SprintsManager({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <input
-          type="date"
+        <DatePicker
           value={starts}
-          onChange={(e) => setStarts(e.target.value)}
-          title={t("Start date")}
+          onChange={(v) => setStarts(v ?? "")}
+          ariaLabel={t("Start date")}
+          placeholder={t("Start")}
         />
-        <input
-          type="date"
+        <DatePicker
           value={ends}
-          onChange={(e) => setEnds(e.target.value)}
-          title={t("End date")}
+          onChange={(v) => setEnds(v ?? "")}
+          ariaLabel={t("End date")}
+          placeholder={t("End")}
         />
         <button type="submit">
           <Icon name="plus" size={14} /> {t("Add sprint")}
