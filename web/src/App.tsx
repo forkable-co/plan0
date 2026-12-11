@@ -9,6 +9,7 @@ import { PageEditor } from "./editor";
 import { Board, SpaceOverview } from "./board";
 import { RoadmapView } from "./roadmap";
 import { msg, initialsOf } from "./util";
+import { t, LocalePicker } from "./i18n";
 
 type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
@@ -54,7 +55,7 @@ export function App() {
   if (loading)
     return (
       <div className="auth-screen">
-        <div className="muted">Loading…</div>
+        <div className="muted">{t("Loading…")}</div>
       </div>
     );
   if (inviteToken)
@@ -83,7 +84,7 @@ function AuthShell({ children }: { children: ReactNode }) {
           plan0
         </div>
         <div className="auth-tag">
-          Planning &amp; collaboration for mission-driven teams
+          {t("Planning & collaboration for mission-driven teams")}
         </div>
         {children}
       </div>
@@ -126,12 +127,12 @@ function AcceptInvite({
     return (
       <AuthShell>
         <div className="card">
-          <h2>Invitation unavailable</h2>
+          <h2>{t("Invitation unavailable")}</h2>
           <p className="muted">
-            This invitation link is invalid, expired, or already used.
+            {t("This invitation link is invalid, expired, or already used.")}
           </p>
           <button className="ghost" onClick={onDismiss}>
-            Continue
+            {t("Continue")}
           </button>
         </div>
       </AuthShell>
@@ -140,37 +141,37 @@ function AcceptInvite({
   if (!info)
     return (
       <AuthShell>
-        <div className="card">Loading invitation…</div>
+        <div className="card">{t("Loading invitation…")}</div>
       </AuthShell>
     );
 
   return (
     <AuthShell>
       <form onSubmit={accept} className="card">
-      <h2>Join {info.org_name}</h2>
+      <h2>{t("Join {org}", { org: info.org_name })}</h2>
       <p className="muted">
-        Invited as <strong>{info.role}</strong> · {info.email}
+        {t("Invited as")} <strong>{info.role}</strong> · {info.email}
       </p>
       {info.needs_account && (
         <>
-          <label>Your name</label>
+          <label>{t("Your name")}</label>
           <input
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
           />
         </>
       )}
-      <label>{info.needs_account ? "Create a password" : "Your password"}</label>
+      <label>{info.needs_account ? t("Create a password") : t("Your password")}</label>
       <input
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
       <button type="submit">
-        {info.needs_account ? "Create account & join" : "Join"}
+        {info.needs_account ? t("Create account & join") : t("Join")}
       </button>{" "}
       <button type="button" className="ghost" onClick={onDismiss}>
-        Cancel
+        {t("Cancel")}
       </button>
         {err && <div className="err">{err}</div>}
       </form>
@@ -207,41 +208,41 @@ function AuthScreen({ onAuthed }: { onAuthed: (a: Auth) => void }) {
   return (
     <AuthShell>
       <div className="card">
-        <h2>{mode === "login" ? "Welcome back" : "Create your organisation"}</h2>
+        <h2>{mode === "login" ? t("Welcome back") : t("Create your organisation")}</h2>
         <p className="muted" style={{ marginTop: 4, marginBottom: 4 }}>
           {mode === "login"
-            ? "Log in to your workspace."
-            : "Set up a workspace for your team in seconds."}
+            ? t("Log in to your workspace.")
+            : t("Set up a workspace for your team in seconds.")}
         </p>
         <form onSubmit={submit}>
         {mode === "signup" && (
           <>
-            <label>Org name</label>
+            <label>{t("Org name")}</label>
             <input value={orgName} onChange={(e) => setOrgName(e.target.value)} />
-            <label>Your name</label>
+            <label>{t("Your name")}</label>
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
           </>
         )}
-        <label>Email</label>
+        <label>{t("Email")}</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <label>Password</label>
+        <label>{t("Password")}</label>
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
         <button type="submit" className="btn-block" style={{ marginTop: 16 }}>
-          {mode === "login" ? "Log in" : "Create workspace"}
+          {mode === "login" ? t("Log in") : t("Create workspace")}
         </button>
         {err && <div className="err">{err}</div>}
         <div className="auth-switch">
-          {mode === "login" ? "New to plan0?" : "Already have an account?"}{" "}
+          {mode === "login" ? t("New to plan0?") : t("Already have an account?")}{" "}
           <button
             type="button"
             className="linklike"
             onClick={() => setMode(mode === "login" ? "signup" : "login")}
           >
-            {mode === "login" ? "Create an organisation" : "Log in"}
+            {mode === "login" ? t("Create an organisation") : t("Log in")}
           </button>
         </div>
         </form>
@@ -284,7 +285,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
       await loadSpaces();
       if (data) {
         setSelected(data);
-        toast(`Created “${data.name}”`);
+        toast(t("Created “{name}”", { name: data.name }));
       }
     }
   }
@@ -299,7 +300,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
       setErr(msg(error));
       toast(msg(error), "error");
     } else {
-      toast(`Created “${name}”`);
+      toast(t("Created “{name}”", { name }));
       setSlug("");
       setName("");
       loadSpaces();
@@ -311,7 +312,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     await api.DELETE("/v1/spaces/{space_id}", {
       params: { path: { space_id: id } },
     });
-    if (gone) toast(`Deleted “${gone.name}”`, "info");
+    if (gone) toast(t("Deleted “{name}”", { name: gone.name }), "info");
     loadSpaces();
   }
 
@@ -360,7 +361,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
         <button
           type="button"
           className="side-brand"
-          title="Go to all spaces"
+          title={t("Go to all spaces")}
           onClick={() => {
             setSelected(null);
             setView("home");
@@ -376,7 +377,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
             <Icon name="search" size={15} />
           </span>
           <input
-            placeholder="Search pages…"
+            placeholder={t("Search pages…")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -392,9 +393,9 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
             <span className="side-item-ic">
               <Icon name="target" size={15} />
             </span>
-            <span className="side-item-tx">Roadmap</span>
+            <span className="side-item-tx">{t("Roadmap")}</span>
           </button>
-          <div className="side-label">Spaces</div>
+          <div className="side-label">{t("Spaces")}</div>
           {spaces.map((s) => (
             <button
               key={s.id}
@@ -407,7 +408,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
               <span className="side-item-tx">{s.name}</span>
             </button>
           ))}
-          {spaces.length === 0 && <div className="side-empty">No spaces yet</div>}
+          {spaces.length === 0 && <div className="side-empty">{t("No spaces yet")}</div>}
           <button
             className="side-item side-new"
             onClick={() => {
@@ -418,7 +419,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
             <span className="side-item-ic">
               <Icon name="plus" size={15} />
             </span>
-            <span className="side-item-tx">New space</span>
+            <span className="side-item-tx">{t("New space")}</span>
           </button>
         </nav>
         <div className="side-foot">
@@ -432,17 +433,18 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
             <span className="side-item-ic">
               <Icon name="settings" size={15} />
             </span>
-            <span className="side-item-tx">Settings</span>
+            <span className="side-item-tx">{t("Settings")}</span>
           </button>
+          <LocalePicker className="side-locale" />
           <div className="side-user">
             <div className="side-user-ava">{initialsOf(meName || "U")}</div>
             <div className="side-user-meta">
-              <div className="side-user-name">{meName || "Signed in"}</div>
+              <div className="side-user-name">{meName || t("Signed in")}</div>
               <div className="side-user-sub">
-                tenant {me.tenant_id.slice(0, 8)}…
+                {t("tenant {id}…", { id: me.tenant_id.slice(0, 8) })}
               </div>
             </div>
-            <button className="btn-icon" title="Log out" onClick={logout}>
+            <button className="btn-icon" title={t("Log out")} onClick={logout}>
               <Icon name="logout" size={16} />
             </button>
           </div>
@@ -462,7 +464,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           <>
             <div className="topbar">
               <span className="crumb">
-                <b>Roadmap</b>
+                <b>{t("Roadmap")}</b>
               </span>
             </div>
             <RoadmapView
@@ -476,14 +478,14 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           <>
             <div className="topbar">
               <span className="crumb">
-                <b>Settings</b>
+                <b>{t("Settings")}</b>
               </span>
             </div>
             <div className="content">
               <div className="page-head">
-                <h1>Settings</h1>
+                <h1>{t("Settings")}</h1>
                 <div className="sub">
-                  Members, teams, access tokens, and organisation preferences.
+                  {t("Members, teams, access tokens, and organisation preferences.")}
                 </div>
               </div>
               <MembersPanel />
@@ -496,7 +498,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           <>
             <div className="topbar">
               <span className="crumb">
-                <b>Spaces</b>
+                <b>{t("Spaces")}</b>
               </span>
             </div>
             <div className="content">
@@ -558,31 +560,30 @@ function SpacesHome({
     <div>
       <div className="page-head">
         <div className="title-row">
-          <h1>Spaces</h1>
+          <h1>{t("Spaces")}</h1>
           <div className="head-actions">
             <button onClick={() => setCreating((c) => !c)}>
               {creating ? (
                 <>
-                  <Icon name="close" size={15} /> Close
+                  <Icon name="close" size={15} /> {t("Close")}
                 </>
               ) : (
                 <>
-                  <Icon name="plus" size={15} /> New space
+                  <Icon name="plus" size={15} /> {t("New space")}
                 </>
               )}
             </button>
           </div>
         </div>
         <div className="sub">
-          A space per team or initiative — each has a kanban board and shared
-          documents.
+          {t("A space per team or initiative — each has a kanban board and shared documents.")}
         </div>
       </div>
 
       {results.length > 0 && (
         <div className="section">
           <div className="section-head">
-            <h2>Search results</h2>
+            <h2>{t("Search results")}</h2>
             <span className="count">{results.length}</span>
           </div>
           <div className="card" style={{ padding: "6px 14px" }}>
@@ -596,7 +597,7 @@ function SpacesHome({
                     {r.title}
                   </span>
                   <span className="muted">
-                    in {spaces.find((s) => s.id === r.space_id)?.name ?? "a space"}
+                    {t("in")} {spaces.find((s) => s.id === r.space_id)?.name ?? t("a space")}
                   </span>
                 </li>
               ))}
@@ -607,11 +608,11 @@ function SpacesHome({
 
       {creating && (
         <div className="card" style={{ marginBottom: 18 }}>
-          <h2>Create a space</h2>
+          <h2>{t("Create a space")}</h2>
           {templates.length > 0 && (
             <>
               <p className="muted">
-                Start from a template — it seeds starter pages for you:
+                {t("Start from a template — it seeds starter pages for you:")}
               </p>
               <div className="tpl-list">
                 {templates.map((t) => (
@@ -631,29 +632,29 @@ function SpacesHome({
                 ))}
               </div>
               <p className="muted" style={{ marginTop: 14 }}>
-                …or start from blank:
+                {t("…or start from blank:")}
               </p>
             </>
           )}
           <form onSubmit={onCreate}>
             <div className="row">
               <div>
-                <label>Name</label>
+                <label>{t("Name")}</label>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Fundraising"
+                  placeholder={t("e.g. Fundraising")}
                 />
               </div>
               <div>
-                <label>Slug</label>
+                <label>{t("Slug")}</label>
                 <input
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
-                  placeholder="fundraising"
+                  placeholder={t("fundraising")}
                 />
               </div>
-              <button type="submit">Create</button>
+              <button type="submit">{t("Create")}</button>
             </div>
           </form>
           {err && <div className="err">{err}</div>}
@@ -670,7 +671,7 @@ function SpacesHome({
                 </span>
                 <button
                   className="chip-x sc-del"
-                  title="Delete space"
+                  title={t("Delete space")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onDelete(s.id);
@@ -686,7 +687,7 @@ function SpacesHome({
             </div>
           ))}
           <button className="space-card add" onClick={() => setCreating(true)}>
-            <Icon name="plus" size={16} /> New space
+            <Icon name="plus" size={16} /> {t("New space")}
           </button>
         </div>
       ) : (
@@ -695,13 +696,13 @@ function SpacesHome({
             <div className="em-ic">
               <Icon name="grid" size={22} />
             </div>
-            <div className="em-title">No spaces yet</div>
+            <div className="em-title">{t("No spaces yet")}</div>
             <div className="em-sub">
-              Create your first space to start a board and shared docs.
+              {t("Create your first space to start a board and shared docs.")}
             </div>
             <div style={{ marginTop: 14 }}>
               <button onClick={() => setCreating(true)}>
-                <Icon name="plus" size={15} /> Create your first space
+                <Icon name="plus" size={15} /> {t("Create your first space")}
               </button>
             </div>
           </div>
@@ -744,8 +745,8 @@ function MembersPanel() {
       setErr(msg(error));
       toast(msg(error), "error");
     } else {
-      setNote(`Invitation sent to ${inviteEmail}.`);
-      toast(`Invitation sent to ${inviteEmail}`);
+      setNote(t("Invitation sent to {email}.", { email: inviteEmail }));
+      toast(t("Invitation sent to {email}", { email: inviteEmail }));
       setInviteEmail("");
       load();
     }
@@ -766,7 +767,7 @@ function MembersPanel() {
       setErr(msg(error));
       toast(msg(error), "error");
     } else {
-      toast(`Added ${email}`);
+      toast(t("Added {email}", { email }));
       setEmail("");
       load();
     }
@@ -785,7 +786,7 @@ function MembersPanel() {
         <span className="h2-ic">
           <Icon name="users" size={16} />
         </span>
-        Members
+        {t("Members")}
       </h2>
       <ul>
         {members.map((m) => (
@@ -797,38 +798,37 @@ function MembersPanel() {
               </span>
             </span>
             <button className="ghost" onClick={() => remove(m.user_id)}>
-              remove
+              {t("remove")}
             </button>
           </li>
         ))}
       </ul>
       <form onSubmit={add} className="row">
         <div>
-          <label>Add member by email</label>
+          <label>{t("Add member by email")}</label>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div>
-          <label>Role</label>
+          <label>{t("Role")}</label>
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as "member" | "admin")}
           >
-            <option value="member">member</option>
-            <option value="admin">admin</option>
+            <option value="member">{t("member")}</option>
+            <option value="admin">{t("admin")}</option>
           </select>
         </div>
-        <button type="submit">Add</button>
+        <button type="submit">{t("Add")}</button>
       </form>
 
       <h2>
         <span className="h2-ic">
           <Icon name="mail" size={16} />
         </span>
-        Invitations
+        {t("Invitations")}
       </h2>
       <p className="muted">
-        Invite someone who doesn't have an account yet — they'll get an email
-        with a link to join.
+        {t("Invite someone who doesn't have an account yet — they'll get an email with a link to join.")}
       </p>
       <ul>
         {invites
@@ -838,21 +838,21 @@ function MembersPanel() {
               <span>
                 {i.email}{" "}
                 <span className="muted">
-                  · <span className="pill">{i.role}</span> · pending
+                  · <span className="pill">{i.role}</span> · {t("pending")}
                 </span>
               </span>
               <button className="ghost" onClick={() => revokeInvite(i.id)}>
-                revoke
+                {t("revoke")}
               </button>
             </li>
           ))}
         {invites.filter((i) => !i.accepted).length === 0 && (
-          <li className="muted">No pending invitations.</li>
+          <li className="muted">{t("No pending invitations.")}</li>
         )}
       </ul>
       <form onSubmit={invite} className="row">
         <div>
-          <label>Invite by email</label>
+          <label>{t("Invite by email")}</label>
           <input
             type="email"
             value={inviteEmail}
@@ -860,18 +860,18 @@ function MembersPanel() {
           />
         </div>
         <div>
-          <label>Role</label>
+          <label>{t("Role")}</label>
           <select
             value={inviteRole}
             onChange={(e) =>
               setInviteRole(e.target.value as "member" | "admin")
             }
           >
-            <option value="member">member</option>
-            <option value="admin">admin</option>
+            <option value="member">{t("member")}</option>
+            <option value="admin">{t("admin")}</option>
           </select>
         </div>
-        <button type="submit">Send invite</button>
+        <button type="submit">{t("Send invite")}</button>
       </form>
       {note && <div className="note">{note}</div>}
       {err && <div className="err">{err}</div>}
@@ -901,7 +901,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
     if (error) setErr(msg(error));
     else if (data) {
       setIsPrivate(data.is_private);
-      toast(data.is_private ? "Space is now restricted" : "Space is now open");
+      toast(data.is_private ? t("Space is now restricted") : t("Space is now open"));
     }
   }
 
@@ -931,7 +931,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
       setTitle("");
       await loadPages();
       if (data) {
-        toast(`Created “${data.title}”`);
+        toast(t("Created “{title}”", { title: data.title }));
         setSelected(data);
       }
     }
@@ -957,13 +957,13 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
           <button
             className="btn-icon"
             onClick={() => setBoardMode(null)}
-            title="Back to space overview"
+            title={t("Back to space overview")}
           >
             <Icon name="back" size={16} />
           </button>
           <span className="crumb">
             <span style={{ cursor: "pointer" }} onClick={onBack}>
-              Spaces
+              {t("Spaces")}
             </span>
             <span className="sep">
               <Icon name="chevronRight" size={14} />
@@ -974,7 +974,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
             <span className="sep">
               <Icon name="chevronRight" size={14} />
             </span>
-            <b>Board</b>
+            <b>{t("Board")}</b>
           </span>
         </div>
         <div className="content wide">
@@ -991,12 +991,12 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
   return (
     <>
       <div className="topbar">
-        <button className="btn-icon" onClick={onBack} title="Back to spaces">
+        <button className="btn-icon" onClick={onBack} title={t("Back to spaces")}>
           <Icon name="back" size={16} />
         </button>
         <span className="crumb">
           <span style={{ cursor: "pointer" }} onClick={onBack}>
-            Spaces
+            {t("Spaces")}
           </span>
           <span className="sep">
             <Icon name="chevronRight" size={14} />
@@ -1010,22 +1010,22 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
             <h1>{space.name}</h1>
             <span className={"badge" + (isPrivate ? " lock" : "")}>
               <Icon name={isPrivate ? "lock" : "globe"} size={12} />
-              {isPrivate ? "Restricted" : "Open"}
+              {isPrivate ? t("Restricted") : t("Open")}
             </span>
             <div className="head-actions">
               <button onClick={() => setBoardMode({})}>
-                <Icon name="grid" size={15} /> Open board
+                <Icon name="grid" size={15} /> {t("Open board")}
               </button>
               <button className="ghost" onClick={togglePrivacy}>
                 <Icon name={isPrivate ? "unlock" : "lock"} size={15} />
-                {isPrivate ? "Make open" : "Make restricted"}
+                {isPrivate ? t("Make open") : t("Make restricted")}
               </button>
             </div>
           </div>
           <div className="sub">
             {isPrivate
-              ? "Only org admins and invited people can see this space."
-              : "Open to everyone in your organisation."}
+              ? t("Only org admins and invited people can see this space.")
+              : t("Open to everyone in your organisation.")}
           </div>
         </div>
 
@@ -1033,7 +1033,7 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
 
         <div className="section">
           <div className="section-head">
-            <h2>Pages</h2>
+            <h2>{t("Pages")}</h2>
             <span className="count">{pages.length}</span>
             <div className="head-actions">
               <button
@@ -1042,11 +1042,11 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
               >
                 {addingPage ? (
                   <>
-                    <Icon name="close" size={15} /> Close
+                    <Icon name="close" size={15} /> {t("Close")}
                   </>
                 ) : (
                   <>
-                    <Icon name="plus" size={15} /> New page
+                    <Icon name="plus" size={15} /> {t("New page")}
                   </>
                 )}
               </button>
@@ -1054,17 +1054,17 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
           </div>
           {addingPage && (
             <form onSubmit={createPage} className="card" style={{ marginBottom: 12 }}>
-              <label>Page title</label>
+              <label>{t("Page title")}</label>
               <div className="row">
                 <div>
                   <input
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Q1 plan"
+                    placeholder={t("e.g. Q1 plan")}
                     autoFocus
                   />
                 </div>
-                <button type="submit">Create page</button>
+                <button type="submit">{t("Create page")}</button>
               </div>
               {err && <div className="err">{err}</div>}
             </form>
@@ -1091,13 +1091,13 @@ function SpaceView({ space, onBack }: { space: Space; onBack: () => void }) {
                 <div className="em-ic">
                   <Icon name="file" size={22} />
                 </div>
-                <div className="em-title">No pages yet</div>
+                <div className="em-title">{t("No pages yet")}</div>
                 <div className="em-sub">
-                  Pages are shared documents — notes, plans, proposals.
+                  {t("Pages are shared documents — notes, plans, proposals.")}
                 </div>
                 <div style={{ marginTop: 14 }}>
                   <button onClick={() => setAddingPage(true)}>
-                    <Icon name="plus" size={15} /> Create a page
+                    <Icon name="plus" size={15} /> {t("Create a page")}
                   </button>
                 </div>
               </div>
@@ -1139,7 +1139,7 @@ function PageDetail({
     if (data) {
       onUpdated(data);
       setEditing(false);
-      toast("Page saved");
+      toast(t("Page saved"));
     }
   }
 
@@ -1147,7 +1147,7 @@ function PageDetail({
     await api.DELETE("/v1/pages/{page_id}", {
       params: { path: { page_id: page.id } },
     });
-    toast(`Deleted “${page.title}”`, "info");
+    toast(t("Deleted “{title}”", { title: page.title }), "info");
     onBack();
   }
 
@@ -1160,19 +1160,19 @@ function PageDetail({
     if (error) setErr(msg(error));
     else if (data) {
       onUpdated(data);
-      toast(data.is_private ? "Page is now private" : "Page is now public");
+      toast(data.is_private ? t("Page is now private") : t("Page is now public"));
     }
   }
 
   return (
     <>
       <div className="topbar">
-        <button className="btn-icon" onClick={onBack} title="Back to pages">
+        <button className="btn-icon" onClick={onBack} title={t("Back to pages")}>
           <Icon name="back" size={16} />
         </button>
         <span className="crumb">
           <span style={{ cursor: "pointer" }} onClick={onBack}>
-            Pages
+            {t("Pages")}
           </span>
           <span className="sep">
             <Icon name="chevronRight" size={14} />
@@ -1187,27 +1187,27 @@ function PageDetail({
             {page.is_private && (
               <span className="badge lock">
                 <Icon name="lock" size={12} />
-                Private
+                {t("Private")}
               </span>
             )}
             {!editing && (
               <div className="head-actions">
                 <button onClick={() => setEditing(true)}>
-                  <Icon name="edit" size={15} /> Edit
+                  <Icon name="edit" size={15} /> {t("Edit")}
                 </button>
                 <button className="ghost" onClick={togglePrivacy}>
                   <Icon name={page.is_private ? "unlock" : "lock"} size={15} />
-                  {page.is_private ? "Make public" : "Make private"}
+                  {page.is_private ? t("Make public") : t("Make private")}
                 </button>
                 <button className="ghost" onClick={del}>
-                  <Icon name="trash" size={15} /> Delete
+                  <Icon name="trash" size={15} /> {t("Delete")}
                 </button>
               </div>
             )}
           </div>
           {page.is_private && (
             <div className="sub">
-              Only people granted access and space managers can see this page.
+              {t("Only people granted access and space managers can see this page.")}
             </div>
           )}
         </div>
@@ -1222,7 +1222,7 @@ function PageDetail({
         ) : (
           <div className="prose card">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {page.body || "_This page is empty._"}
+              {page.body || t("_This page is empty._")}
             </ReactMarkdown>
           </div>
         )}
@@ -1331,7 +1331,7 @@ function SharePanel({
         <span className="h2-ic">
           <Icon name="share" size={16} />
         </span>
-        Share
+        {t("Share")}
       </h2>
       <ul>
         {shareable.map((g, i) => (
@@ -1340,15 +1340,15 @@ function SharePanel({
               {labelOf(g)} · {g.relation}
             </span>{" "}
             <button className="ghost" onClick={() => revoke(g)}>
-              revoke
+              {t("revoke")}
             </button>
           </li>
         ))}
-        {shareable.length === 0 && <li className="muted">No grants.</li>}
+        {shareable.length === 0 && <li className="muted">{t("No grants.")}</li>}
       </ul>
       <form onSubmit={add} className="row">
         <div>
-          <label>Type</label>
+          <label>{t("Type")}</label>
           <select
             value={kind}
             onChange={(e) => {
@@ -1356,14 +1356,14 @@ function SharePanel({
               setSubjectId("");
             }}
           >
-            <option value="user">Person</option>
-            <option value="group">Team</option>
+            <option value="user">{t("Person")}</option>
+            <option value="group">{t("Team")}</option>
           </select>
         </div>
         <div>
-          <label>{kind === "user" ? "Person" : "Team"}</label>
+          <label>{kind === "user" ? t("Person") : t("Team")}</label>
           <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-            <option value="">Select…</option>
+            <option value="">{t("Select…")}</option>
             {kind === "user"
               ? members.map((m) => (
                   <option key={m.user_id} value={m.user_id}>
@@ -1378,7 +1378,7 @@ function SharePanel({
           </select>
         </div>
         <div>
-          <label>Access</label>
+          <label>{t("Access")}</label>
           <select value={relation} onChange={(e) => setRelation(e.target.value)}>
             {relations.map((r) => (
               <option key={r} value={r}>
@@ -1387,7 +1387,7 @@ function SharePanel({
             ))}
           </select>
         </div>
-        <button type="submit">Grant</button>
+        <button type="submit">{t("Grant")}</button>
       </form>
       {err && <div className="err">{err}</div>}
     </div>
@@ -1419,7 +1419,7 @@ function TokensPanel() {
       toast(msg(error), "error");
     } else if (data) {
       setFresh(data.token);
-      toast(`Token “${name}” created`);
+      toast(t("Token “{name}” created", { name }));
       setName("");
       load();
     }
@@ -1429,7 +1429,7 @@ function TokensPanel() {
     await api.DELETE("/v1/tokens/{token_id}", {
       params: { path: { token_id: id } },
     });
-    toast("Token revoked", "info");
+    toast(t("Token revoked"), "info");
     load();
   }
 
@@ -1439,58 +1439,58 @@ function TokensPanel() {
         <span className="h2-ic">
           <Icon name="key" size={16} />
         </span>
-        API tokens
+        {t("API tokens")}
       </h2>
       <p className="muted">
-        Personal tokens for scripts and integrations. Send as{" "}
-        <code>Authorization: Bearer &lt;token&gt;</code>. They act as you, with
-        your permissions.
+        {t("Personal tokens for scripts and integrations. Send as")}{" "}
+        <code>Authorization: Bearer &lt;token&gt;</code>
+        {t(". They act as you, with your permissions.")}
       </p>
       {fresh && (
         <div className="token-reveal">
-          <strong>Copy your new token now — it won't be shown again:</strong>
+          <strong>{t("Copy your new token now — it won't be shown again:")}</strong>
           <pre>{fresh}</pre>
           <button
             onClick={() => {
               navigator.clipboard?.writeText(fresh);
-              toast("Token copied to clipboard");
+              toast(t("Token copied to clipboard"));
             }}
           >
-            <Icon name="clipboard" size={15} /> Copy
+            <Icon name="clipboard" size={15} /> {t("Copy")}
           </button>{" "}
           <button className="ghost" onClick={() => setFresh(null)}>
-            Done
+            {t("Done")}
           </button>
         </div>
       )}
       <ul>
-        {tokens.map((t) => (
-          <li key={t.id} style={{ cursor: "default", display: "block" }}>
-            <code>{t.prefix}…</code> {t.name}{" "}
+        {tokens.map((tk) => (
+          <li key={tk.id} style={{ cursor: "default", display: "block" }}>
+            <code>{tk.prefix}…</code> {tk.name}{" "}
             <span className="muted">
-              · created {t.created_at.slice(0, 10)}
-              {t.last_used_at
-                ? ` · last used ${t.last_used_at.slice(0, 10)}`
-                : " · never used"}
-              {t.expires_at ? ` · expires ${t.expires_at.slice(0, 10)}` : ""}
+              · {t("created")} {tk.created_at.slice(0, 10)}
+              {tk.last_used_at
+                ? t(" · last used {date}", { date: tk.last_used_at.slice(0, 10) })
+                : t(" · never used")}
+              {tk.expires_at ? t(" · expires {date}", { date: tk.expires_at.slice(0, 10) }) : ""}
             </span>{" "}
             <button
               className="ghost chip-x"
-              title="Revoke token"
-              onClick={() => revoke(t.id)}
+              title={t("Revoke token")}
+              onClick={() => revoke(tk.id)}
             >
               <Icon name="trash" size={15} />
             </button>
           </li>
         ))}
-        {tokens.length === 0 && <li className="muted">No tokens yet.</li>}
+        {tokens.length === 0 && <li className="muted">{t("No tokens yet.")}</li>}
       </ul>
       <form onSubmit={create} className="row">
         <div>
-          <label>New token name</label>
+          <label>{t("New token name")}</label>
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </div>
-        <button type="submit">Create token</button>
+        <button type="submit">{t("Create token")}</button>
       </form>
       {err && <div className="err">{err}</div>}
     </div>
@@ -1532,8 +1532,8 @@ function SettingsPanel() {
       toast(msg(error), "error");
     } else if (data) {
       setSettings(data);
-      setNote("Saved.");
-      toast("Email settings saved");
+      setNote(t("Saved."));
+      toast(t("Email settings saved"));
     }
   }
 
@@ -1545,8 +1545,8 @@ function SettingsPanel() {
       setErr(msg(error));
       toast(msg(error), "error");
     } else if (data) {
-      setNote(`Test email sent to ${data.sent_to}.`);
-      toast(`Test email sent to ${data.sent_to}`);
+      setNote(t("Test email sent to {email}.", { email: data.sent_to }));
+      toast(t("Test email sent to {email}", { email: data.sent_to }));
     }
   }
 
@@ -1556,28 +1556,28 @@ function SettingsPanel() {
         <span className="h2-ic">
           <Icon name="mail" size={16} />
         </span>
-        Email settings
+        {t("Email settings")}
       </h2>
       <p className="muted">
-        Sent from <code>{settings.effective_from}</code> (set by the instance
-        admin). Your organisation can customise the display name and reply-to.
+        {t("Sent from")} <code>{settings.effective_from}</code>{" "}
+        {t("(set by the instance admin). Your organisation can customise the display name and reply-to.")}
       </p>
       <form onSubmit={save}>
-        <label>Sender display name</label>
+        <label>{t("Sender display name")}</label>
         <input
           placeholder={settings.app_name}
           value={fromName}
           onChange={(e) => setFromName(e.target.value)}
         />
-        <label>Reply-to address</label>
+        <label>{t("Reply-to address")}</label>
         <input
-          placeholder="(none)"
+          placeholder={t("(none)")}
           value={replyTo}
           onChange={(e) => setReplyTo(e.target.value)}
         />
-        <button type="submit">Save</button>{" "}
+        <button type="submit">{t("Save")}</button>{" "}
         <button type="button" className="ghost" onClick={sendTest}>
-          Send test email
+          {t("Send test email")}
         </button>
       </form>
       {note && <div className="note">{note}</div>}
@@ -1588,13 +1588,13 @@ function SettingsPanel() {
           <span className="h2-ic">
             <Icon name="download" size={16} />
           </span>
-          Data export
+          {t("Data export")}
         </h2>
         <p className="muted">
-          Download your organisation's content as JSON — no lock-in, ever.
+          {t("Download your organisation's content as JSON — no lock-in, ever.")}
         </p>
         <a className="btn ghost" href="/v1/export" style={{ marginTop: 4 }}>
-          <Icon name="download" size={15} /> Export all data (JSON)
+          <Icon name="download" size={15} /> {t("Export all data (JSON)")}
         </a>
       </div>
     </div>
@@ -1644,7 +1644,7 @@ function Attachments({ pageId }: { pageId: string }) {
     );
     setBusy(false);
     if (!res.ok) {
-      setErr(res.status === 413 ? "File too large." : `Upload failed (${res.status}).`);
+      setErr(res.status === 413 ? t("File too large.") : t("Upload failed ({status}).", { status: res.status }));
       return;
     }
     input.value = "";
@@ -1664,7 +1664,7 @@ function Attachments({ pageId }: { pageId: string }) {
         <span className="h2-ic">
           <Icon name="paperclip" size={16} />
         </span>
-        Attachments
+        {t("Attachments")}
       </h2>
       <ul>
         {files.map((f) => (
@@ -1675,19 +1675,19 @@ function Attachments({ pageId }: { pageId: string }) {
             <span className="muted">({prettyBytes(f.byte_size)})</span>{" "}
             <button
               className="ghost chip-x"
-              title="Delete attachment"
+              title={t("Delete attachment")}
               onClick={() => del(f.id)}
             >
               <Icon name="close" size={14} />
             </button>
           </li>
         ))}
-        {files.length === 0 && <li className="muted">No attachments yet.</li>}
+        {files.length === 0 && <li className="muted">{t("No attachments yet.")}</li>}
       </ul>
       <form onSubmit={upload} className="row">
         <input type="file" name="file" className="file-field" />
         <button type="submit" disabled={busy}>
-          {busy ? "Uploading…" : "Upload"}
+          {busy ? t("Uploading…") : t("Upload")}
         </button>
       </form>
       {err && <div className="err">{err}</div>}
@@ -1735,7 +1735,7 @@ function Comments({ pageId }: { pageId: string }) {
         <span className="h2-ic">
           <Icon name="message" size={16} />
         </span>
-        Comments
+        {t("Comments")}
       </h2>
       <ul>
         {comments.map((c) => (
@@ -1747,7 +1747,7 @@ function Comments({ pageId }: { pageId: string }) {
               {c.body}{" "}
               <button
                 className="ghost chip-x"
-                title="Delete comment"
+                title={t("Delete comment")}
                 onClick={() => del(c.id)}
               >
                 <Icon name="close" size={14} />
@@ -1755,17 +1755,17 @@ function Comments({ pageId }: { pageId: string }) {
             </div>
           </li>
         ))}
-        {comments.length === 0 && <li className="muted">No comments yet.</li>}
+        {comments.length === 0 && <li className="muted">{t("No comments yet.")}</li>}
       </ul>
       <form onSubmit={add} className="row">
         <div style={{ flex: 3 }}>
           <input
-            placeholder="Add a comment…"
+            placeholder={t("Add a comment…")}
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
         </div>
-        <button type="submit">Comment</button>
+        <button type="submit">{t("Comment")}</button>
       </form>
     </div>
   );
@@ -1806,7 +1806,7 @@ function GroupsPanel() {
       setErr(msg(error));
       toast(msg(error), "error");
     } else {
-      toast(`Created team “${name}”`);
+      toast(t("Created team “{name}”", { name }));
       setName("");
       load();
     }
@@ -1842,7 +1842,7 @@ function GroupsPanel() {
         <span className="h2-ic">
           <Icon name="users" size={16} />
         </span>
-        Teams
+        {t("Teams")}
       </h2>
       <ul>
         {groups.map((g) => (
@@ -1855,7 +1855,7 @@ function GroupsPanel() {
             </span>
             <button
               className="ghost chip-x"
-              title="Delete team"
+              title={t("Delete team")}
               onClick={(e) => {
                 e.stopPropagation();
                 del(g.id);
@@ -1865,41 +1865,41 @@ function GroupsPanel() {
             </button>
           </li>
         ))}
-        {groups.length === 0 && <li className="muted">No teams yet.</li>}
+        {groups.length === 0 && <li className="muted">{t("No teams yet.")}</li>}
       </ul>
       <form onSubmit={create} className="row">
         <div style={{ flex: 2 }}>
           <input
-            placeholder="New team name…"
+            placeholder={t("New team name…")}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         </div>
-        <button type="submit">Create team</button>
+        <button type="submit">{t("Create team")}</button>
       </form>
       {selected && (
         <div>
-          <h3>Members of {groups.find((g) => g.id === selected)?.name}</h3>
+          <h3>{t("Members of")} {groups.find((g) => g.id === selected)?.name}</h3>
           <ul>
             {groupMembers.map((m) => (
               <li key={m.user_id} style={{ cursor: "default" }}>
                 {m.email}
                 <button
                   className="ghost chip-x"
-                  title="Remove from team"
+                  title={t("Remove from team")}
                   onClick={() => removeMember(m.user_id)}
                 >
                   <Icon name="close" size={14} />
                 </button>
               </li>
             ))}
-            {groupMembers.length === 0 && <li className="muted">No members.</li>}
+            {groupMembers.length === 0 && <li className="muted">{t("No members.")}</li>}
           </ul>
           <form onSubmit={addMember} className="row">
             <div>
-              <label>Add member</label>
+              <label>{t("Add member")}</label>
               <select value={addUser} onChange={(e) => setAddUser(e.target.value)}>
-                <option value="">Select…</option>
+                <option value="">{t("Select…")}</option>
                 {members.map((m) => (
                   <option key={m.user_id} value={m.user_id}>
                     {m.email}
@@ -1907,7 +1907,7 @@ function GroupsPanel() {
                 ))}
               </select>
             </div>
-            <button type="submit">Add</button>
+            <button type="submit">{t("Add")}</button>
           </form>
         </div>
       )}

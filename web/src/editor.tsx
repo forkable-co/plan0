@@ -18,6 +18,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { SlashCommand, setImagePicker } from "./slash";
+import { t } from "./i18n";
 
 // Upload an image to the page's attachments and return a same-origin URL that
 // works as an <img> src in both the editor and the rendered Markdown view.
@@ -109,8 +110,8 @@ function Toolbar({
       className={
         "tb-btn tb-text" + (editor.isActive("heading", { level }) ? " active" : "")
       }
-      title={`Heading ${level}`}
-      aria-label={`Heading ${level}`}
+      title={t("Heading {level}", { level })}
+      aria-label={t("Heading {level}", { level })}
       aria-pressed={editor.isActive("heading", { level })}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => chain().toggleHeading({ level }).run()}
@@ -120,21 +121,21 @@ function Toolbar({
   );
 
   const marks: TbButton[] = [
-    { name: "bold", title: "Bold (⌘B)", isActive: () => editor.isActive("bold"), run: () => chain().toggleBold().run() },
-    { name: "italic", title: "Italic (⌘I)", isActive: () => editor.isActive("italic"), run: () => chain().toggleItalic().run() },
-    { name: "strike", title: "Strikethrough", isActive: () => editor.isActive("strike"), run: () => chain().toggleStrike().run() },
-    { name: "code", title: "Inline code", isActive: () => editor.isActive("code"), run: () => chain().toggleCode().run() },
+    { name: "bold", title: t("Bold (⌘B)"), isActive: () => editor.isActive("bold"), run: () => chain().toggleBold().run() },
+    { name: "italic", title: t("Italic (⌘I)"), isActive: () => editor.isActive("italic"), run: () => chain().toggleItalic().run() },
+    { name: "strike", title: t("Strikethrough"), isActive: () => editor.isActive("strike"), run: () => chain().toggleStrike().run() },
+    { name: "code", title: t("Inline code"), isActive: () => editor.isActive("code"), run: () => chain().toggleCode().run() },
   ];
   const blocks: TbButton[] = [
-    { name: "listBullet", title: "Bullet list", isActive: () => editor.isActive("bulletList"), run: () => chain().toggleBulletList().run() },
-    { name: "listOrdered", title: "Numbered list", isActive: () => editor.isActive("orderedList"), run: () => chain().toggleOrderedList().run() },
-    { name: "checkSquare", title: "To-do list", isActive: () => editor.isActive("taskList"), run: () => chain().toggleTaskList().run() },
-    { name: "quote", title: "Quote", isActive: () => editor.isActive("blockquote"), run: () => chain().toggleBlockquote().run() },
-    { name: "codeBlock", title: "Code block", isActive: () => editor.isActive("codeBlock"), run: () => chain().toggleCodeBlock().run() },
+    { name: "listBullet", title: t("Bullet list"), isActive: () => editor.isActive("bulletList"), run: () => chain().toggleBulletList().run() },
+    { name: "listOrdered", title: t("Numbered list"), isActive: () => editor.isActive("orderedList"), run: () => chain().toggleOrderedList().run() },
+    { name: "checkSquare", title: t("To-do list"), isActive: () => editor.isActive("taskList"), run: () => chain().toggleTaskList().run() },
+    { name: "quote", title: t("Quote"), isActive: () => editor.isActive("blockquote"), run: () => chain().toggleBlockquote().run() },
+    { name: "codeBlock", title: t("Code block"), isActive: () => editor.isActive("codeBlock"), run: () => chain().toggleCodeBlock().run() },
   ];
 
   return (
-    <div className="editor-toolbar" role="toolbar" aria-label="Formatting">
+    <div className="editor-toolbar" role="toolbar" aria-label={t("Formatting")}>
       {heading(1)}
       {heading(2)}
       {heading(3)}
@@ -150,8 +151,8 @@ function Toolbar({
       <button
         type="button"
         className={"tb-btn" + (editor.isActive("link") ? " active" : "")}
-        title="Link"
-        aria-label="Link"
+        title={t("Link")}
+        aria-label={t("Link")}
         aria-pressed={editor.isActive("link")}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onLink}
@@ -162,8 +163,8 @@ function Toolbar({
         <button
           type="button"
           className="tb-btn"
-          title="Image"
-          aria-label="Image"
+          title={t("Image")}
+          aria-label={t("Image")}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onImage}
         >
@@ -173,8 +174,8 @@ function Toolbar({
       <button
         type="button"
         className="tb-btn"
-        title="Divider"
-        aria-label="Divider"
+        title={t("Divider")}
+        aria-label={t("Divider")}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => chain().setHorizontalRule().run()}
       >
@@ -183,8 +184,8 @@ function Toolbar({
       <button
         type="button"
         className="tb-btn"
-        title="Clear formatting"
-        aria-label="Clear formatting"
+        title={t("Clear formatting")}
+        aria-label={t("Clear formatting")}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => chain().unsetAllMarks().clearNodes().run()}
       >
@@ -223,12 +224,12 @@ function Bubble({ editor, onLink }: { editor: Editor; onLink: () => void }) {
         !editor.isActive("image")
       }
     >
-      {b("bold", "Bold", editor.isActive("bold"), () => chain().toggleBold().run())}
-      {b("italic", "Italic", editor.isActive("italic"), () => chain().toggleItalic().run())}
-      {b("strike", "Strikethrough", editor.isActive("strike"), () => chain().toggleStrike().run())}
-      {b("code", "Inline code", editor.isActive("code"), () => chain().toggleCode().run())}
+      {b("bold", t("Bold"), editor.isActive("bold"), () => chain().toggleBold().run())}
+      {b("italic", t("Italic"), editor.isActive("italic"), () => chain().toggleItalic().run())}
+      {b("strike", t("Strikethrough"), editor.isActive("strike"), () => chain().toggleStrike().run())}
+      {b("code", t("Inline code"), editor.isActive("code"), () => chain().toggleCode().run())}
       <span className="tb-sep" />
-      {b("link", "Link", editor.isActive("link"), onLink)}
+      {b("link", t("Link"), editor.isActive("link"), onLink)}
     </BubbleMenu>
   );
 }
@@ -280,7 +281,7 @@ function LinkPopover({
       <input
         ref={ref}
         type="text"
-        placeholder="Paste or type a link…"
+        placeholder={t("Paste or type a link…")}
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         onKeyDown={(e) => {
@@ -294,7 +295,7 @@ function LinkPopover({
         }}
       />
       <button type="button" onClick={apply}>
-        <Icon name="check" size={14} /> Apply
+        <Icon name="check" size={14} /> {t("Apply")}
       </button>
       {editor.isActive("link") && (
         <button
@@ -305,7 +306,7 @@ function LinkPopover({
             onClose();
           }}
         >
-          Remove
+          {t("Remove")}
         </button>
       )}
     </div>
@@ -347,7 +348,7 @@ export function PageEditor({
       TaskList,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({
-        placeholder: "Type ‘/’ for commands, or just start writing…",
+        placeholder: t("Type ‘/’ for commands, or just start writing…"),
       }),
       SlashCommand,
     ],
@@ -419,10 +420,10 @@ export function PageEditor({
       )}
       <div className="row editor-actions">
         <button onClick={() => onSave(getMarkdown(editor))}>
-          <Icon name="check" size={15} /> Save
+          <Icon name="check" size={15} /> {t("Save")}
         </button>
         <button className="ghost" onClick={onCancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </div>

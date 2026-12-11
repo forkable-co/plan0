@@ -19,6 +19,7 @@ import { Icon } from "./icons";
 import { useToast } from "./toast";
 import { PageEditor } from "./editor";
 import { msg, initialsOf } from "./util";
+import { t, tn } from "./i18n";
 
 type Card = components["schemas"]["Card"];
 type Epic = components["schemas"]["Epic"];
@@ -29,6 +30,8 @@ type Label = components["schemas"]["Label"];
 type ChecklistItem = components["schemas"]["ChecklistItem"];
 type Burndown = components["schemas"]["Burndown"];
 
+// Labels are English keys, translated at the render site via t(…) so they
+// follow a locale change (module-level t() would freeze the import-time value).
 const COLUMNS: { key: string; label: string }[] = [
   { key: "todo", label: "To do" },
   { key: "doing", label: "Doing" },
@@ -80,9 +83,9 @@ export function fmtRange(a?: string | null, b?: string | null): string {
   const d = (s?: string | null) =>
     s ? new Date(s + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
   if (a && b) return `${d(a)} – ${d(b)}`;
-  if (a) return `from ${d(a)}`;
-  if (b) return `until ${d(b)}`;
-  return "no dates";
+  if (a) return t("from {date}", { date: d(a) });
+  if (b) return t("until {date}", { date: d(b) });
+  return t("no dates");
 }
 
 function daysLeft(ends?: string | null): number | null {
@@ -122,7 +125,7 @@ function SegBar({ seg, big }: { seg: Seg; big?: boolean }) {
   return (
     <span
       className={"progress-bar seg" + (big ? " big" : "")}
-      title={`${seg.done} done · ${seg.doing} in progress · ${seg.todo} to do`}
+      title={t("{done} done · {doing} in progress · {todo} to do", { done: seg.done, doing: seg.doing, todo: seg.todo })}
     >
       <span className="seg-done" style={{ width: `${pct(seg.done)}%` }} />
       <span className="seg-doing" style={{ width: `${pct(seg.doing)}%` }} />
@@ -172,26 +175,26 @@ function SprintHeader({
     <div className="sprint-header">
       <div className="sh-row">
         <span className={"as-badge" + (completed ? " muted" : "")}>
-          <Icon name="calendar" size={13} /> {completed ? "Completed" : "Sprint"}
+          <Icon name="calendar" size={13} /> {completed ? t("Completed") : t("Sprint")}
         </span>
         <span className="sh-name">{sprint.name}</span>
         <span className="sprint-dates">{fmtRange(sprint.starts_on, sprint.ends_on)}</span>
         {!completed && dl !== null && (
           <span className={"sh-days" + (dl < 0 ? " over" : dl <= 2 ? " soon" : "")}>
             {dl < 0
-              ? `ended ${-dl}d ago`
+              ? t("ended {n}d ago", { n: -dl })
               : dl === 0
-                ? "ends today"
-                : `${dl} day${dl === 1 ? "" : "s"} left`}
+                ? t("ends today")
+                : tn("{n} day left", "{n} days left", dl)}
           </span>
         )}
         <span className="sh-prog">
-          {seg.done}/{seg.total} done · {p}%
+          {seg.done}/{seg.total} {t("done")} · {p}%
           {pts && (
             <>
               {" · "}
-              <span title="Story points done / committed">
-                {pts.done}/{pts.committed} pts
+              <span title={t("Story points done / committed")}>
+                {pts.done}/{pts.committed} {t("pts")}
               </span>
             </>
           )}
@@ -199,14 +202,14 @@ function SprintHeader({
         {velocity != null && (
           <span
             className={"sh-days" + (overCapacity ? " soon" : "")}
-            title="Average points delivered in completed sprints"
+            title={t("Average points delivered in completed sprints")}
           >
-            velocity ~{velocity} pts
+            {t("velocity ~{n} pts", { n: velocity })}
           </span>
         )}
         {onComplete && !completed && (
           <button className="ghost sh-complete" onClick={onComplete}>
-            <Icon name="check" size={14} /> Complete sprint
+            <Icon name="check" size={14} /> {t("Complete sprint")}
           </button>
         )}
       </div>
@@ -230,10 +233,10 @@ function BurndownChart({ data }: { data: Burndown }) {
     return (
       <div className="burndown-card card">
         <div className="bd-head">
-          <Icon name="layout" size={14} /> Burndown
+          <Icon name="layout" size={14} /> {t("Burndown")}
         </div>
         <div className="faint" style={{ fontSize: 13 }}>
-          No activity yet — the chart fills in as cards move during the sprint.
+          {t("No activity yet — the chart fills in as cards move during the sprint.")}
         </div>
       </div>
     );
@@ -275,9 +278,9 @@ function BurndownChart({ data }: { data: Burndown }) {
   return (
     <div className="burndown-card card">
       <div className="bd-head">
-        <Icon name="layout" size={14} /> Burndown{" "}
+        <Icon name="layout" size={14} /> {t("Burndown")}{" "}
         <span className="faint">
-          · {usePts ? "points" : "cards"} · scope {scope}
+          · {usePts ? t("points") : t("cards")} · {t("scope")} {scope}
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="bd-svg" preserveAspectRatio="none">
@@ -289,8 +292,8 @@ function BurndownChart({ data }: { data: Burndown }) {
         <path d={d} className="bd-actual" />
       </svg>
       <div className="bd-x">
-        <span>{fmtDay(data.starts_on) || "start"}</span>
-        <span>{fmtDay(data.ends_on) || "end"}</span>
+        <span>{fmtDay(data.starts_on) || t("start")}</span>
+        <span>{fmtDay(data.ends_on) || t("end")}</span>
       </div>
     </div>
   );
@@ -364,19 +367,19 @@ function CompleteSprintModal({
     <div className="drawer-scrim" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Complete {sprint.name}</h3>
-          <button className="btn-icon" onClick={onClose} title="Close">
+          <h3>{t("Complete {name}", { name: sprint.name })}</h3>
+          <button className="btn-icon" onClick={onClose} title={t("Close")}>
             <Icon name="close" size={18} />
           </button>
         </div>
         <p className="modal-sub">
-          <b>{seg.done}</b> done · <b>{incomplete}</b> still open.
+          <b>{seg.done}</b> {t("done")} · <b>{incomplete}</b> {t("still open.")}
         </p>
 
         <label className={"carry-opt start-next" + (startNext ? " on" : "")}>
           <input type="checkbox" checked={startNext} onChange={(e) => setStartNext(e.target.checked)} />
           <span className="carry-main sn-main">
-            <span>Start the next sprint</span>
+            <span>{t("Start the next sprint")}</span>
             {startNext && (
               <input
                 className="sn-name"
@@ -386,7 +389,7 @@ function CompleteSprintModal({
               />
             )}
             <span className="faint sn-dates">
-              {draft.starts_on ? fmtRange(draft.starts_on, draft.ends_on) : "no dates"}
+              {draft.starts_on ? fmtRange(draft.starts_on, draft.ends_on) : t("no dates")}
             </span>
           </span>
         </label>
@@ -394,8 +397,8 @@ function CompleteSprintModal({
         {startNext ? (
           incomplete > 0 && (
             <p className="modal-sub sn-note">
-              The {incomplete} open card{incomplete === 1 ? "" : "s"} will carry into{" "}
-              <b>{nextName || "the next sprint"}</b>.
+              {tn("The {n} open card will carry into", "The {n} open cards will carry into", incomplete)}{" "}
+              <b>{nextName || t("the next sprint")}</b>.
             </p>
           )
         ) : (
@@ -410,7 +413,7 @@ function CompleteSprintModal({
                   onChange={() => setCarry("next")}
                 />
                 <span className="carry-main">
-                  Move to next sprint
+                  {t("Move to next sprint")}
                   {others.length ? (
                     <select
                       value={nextId}
@@ -427,7 +430,7 @@ function CompleteSprintModal({
                       ))}
                     </select>
                   ) : (
-                    <span className="faint"> — no other sprint yet</span>
+                    <span className="faint"> {t("— no other sprint yet")}</span>
                   )}
                 </span>
               </label>
@@ -438,7 +441,7 @@ function CompleteSprintModal({
                   checked={carry === "backlog"}
                   onChange={() => setCarry("backlog")}
                 />
-                <span className="carry-main">Move to the backlog</span>
+                <span className="carry-main">{t("Move to the backlog")}</span>
               </label>
               <label className={"carry-opt" + (carry === "keep" ? " on" : "")}>
                 <input
@@ -447,7 +450,7 @@ function CompleteSprintModal({
                   checked={carry === "keep"}
                   onChange={() => setCarry("keep")}
                 />
-                <span className="carry-main">Keep them in this sprint</span>
+                <span className="carry-main">{t("Keep them in this sprint")}</span>
               </label>
             </div>
           )
@@ -455,10 +458,10 @@ function CompleteSprintModal({
 
         <div className="modal-foot">
           <button className="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button onClick={submit} disabled={startNext && !nextName.trim()}>
-            <Icon name="check" size={15} /> Complete sprint
+            <Icon name="check" size={15} /> {t("Complete sprint")}
           </button>
         </div>
       </div>
@@ -479,10 +482,10 @@ function BacklogColumn({
   return (
     <div ref={setNodeRef} className={"column backlog-col" + (isOver ? " over" : "")}>
       <div className="column-head">
-        <h3>Backlog</h3>
+        <h3>{t("Backlog")}</h3>
         <span className="col-count">{count}</span>
       </div>
-      <div className="backlog-hint">Drag cards in to plan the sprint</div>
+      <div className="backlog-hint">{t("Drag cards in to plan the sprint")}</div>
       {children}
       {onAdd && <QuickAdd onAdd={onAdd} />}
     </div>
@@ -637,7 +640,7 @@ export function Board({
     await api.DELETE("/v1/cards/{card_id}", { params: { path: { card_id: id } } });
     setOpenCard((o) => (o === id ? null : o));
     load();
-    toast("Card deleted");
+    toast(t("Card deleted"));
   }
 
   // Bulk-assign the selected cards to a sprint (or the backlog, target = null).
@@ -651,8 +654,8 @@ export function Board({
     }
     setSelected(new Set());
     load();
-    const where = target ? sprints.find((s) => s.id === target)?.name ?? "sprint" : "backlog";
-    toast(`${ids.length} card${ids.length === 1 ? "" : "s"} → ${where}`);
+    const where = target ? sprints.find((s) => s.id === target)?.name ?? t("sprint") : t("backlog");
+    toast(tn("{n} card → {where}", "{n} cards → {where}", ids.length, { where }));
   }
 
   async function completeSprint(action: CompleteAction) {
@@ -682,7 +685,7 @@ export function Board({
       return;
     }
     toast(
-      action.kind === "new" ? "Sprint completed · next sprint started" : "Sprint completed",
+      action.kind === "new" ? t("Sprint completed · next sprint started") : t("Sprint completed"),
     );
     // Follow the work: into the new/next sprint, else the backlog.
     pickSprint(carry === "next" && nextId ? nextId : "backlog");
@@ -831,40 +834,40 @@ export function Board({
           <label className="field-inline">
             <Icon name="calendar" size={14} />
             <select value={sprintFilter} onChange={(e) => pickSprint(e.target.value)}>
-              <option value="all">All work</option>
-              <option value="backlog">Backlog</option>
+              <option value="all">{t("All work")}</option>
+              <option value="backlog">{t("Backlog")}</option>
               {sprints.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
-                  {s.status === "active" ? " (active)" : ""}
+                  {s.status === "active" ? t(" (active)") : ""}
                 </option>
               ))}
             </select>
           </label>
           {sprintSeg && (
-            <span className="sprint-progress" title="Cards done in this sprint">
-              {sprintSeg.done}/{sprintSeg.total} done
+            <span className="sprint-progress" title={t("Cards done in this sprint")}>
+              {sprintSeg.done}/{sprintSeg.total} {t("done")}
             </span>
           )}
           <label className="field-inline">
             <Icon name="layout" size={14} />
             <select value={filterEpic} onChange={(e) => setFilterEpic(e.target.value)}>
-              <option value="all">All epics</option>
+              <option value="all">{t("All epics")}</option>
               {epics.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.title}
                 </option>
               ))}
-              <option value="none">No epic</option>
+              <option value="none">{t("No epic")}</option>
             </select>
           </label>
           <button
             type="button"
             className={"ghost toggle" + (grouped ? " on" : "")}
             onClick={() => setGrouped((g) => !g)}
-            title="Group cards into swimlanes by epic"
+            title={t("Group cards into swimlanes by epic")}
           >
-            <Icon name="grid" size={14} /> Swimlanes
+            <Icon name="grid" size={14} /> {t("Swimlanes")}
           </button>
         </div>
       </div>
@@ -900,7 +903,7 @@ export function Board({
                   {lane.epic ? (
                     <EpicChip epic={lane.epic} />
                   ) : (
-                    <span className="epic-chip sm muted-chip">No epic</span>
+                    <span className="epic-chip sm muted-chip">{t("No epic")}</span>
                   )}
                   <span className="col-count">
                     {cards.filter((c) => (lane.key === "none" ? !c.epic_id : c.epic_id === lane.key)).length}
@@ -919,7 +922,7 @@ export function Board({
                       <Column
                         key={col.key}
                         id={`${lane.key}::${col.key}`}
-                        label={col.label}
+                        label={t(col.label)}
                         count={items.length}
                         compact
                         onAdd={(t) =>
@@ -938,7 +941,7 @@ export function Board({
                 </div>
               </div>
             ))}
-            {lanes.length === 0 && <div className="empty-lanes">No cards yet.</div>}
+            {lanes.length === 0 && <div className="empty-lanes">{t("No cards yet.")}</div>}
           </div>
         ) : sprintView ? (
           <div className="sprint-plan">
@@ -948,7 +951,7 @@ export function Board({
             >
               {backlogCards.map(cardView)}
               {backlogCards.length === 0 && (
-                <div className="drop-hint">Backlog is empty</div>
+                <div className="drop-hint">{t("Backlog is empty")}</div>
               )}
             </BacklogColumn>
             <div className="board sprint-board">
@@ -958,7 +961,7 @@ export function Board({
                   <Column
                     key={col.key}
                     id={`sp::${col.key}`}
-                    label={col.label}
+                    label={t(col.label)}
                     count={items.length}
                     onAdd={(t) =>
                       createCard({
@@ -971,7 +974,7 @@ export function Board({
                   >
                     {items.map(cardView)}
                     {items.length === 0 && (
-                      <div className="drop-hint">Drop cards here</div>
+                      <div className="drop-hint">{t("Drop cards here")}</div>
                     )}
                   </Column>
                 );
@@ -986,7 +989,7 @@ export function Board({
                 <Column
                   key={col.key}
                   id={col.key}
-                  label={col.label}
+                  label={t(col.label)}
                   count={items.length}
                   onAdd={(t) =>
                     createCard({
@@ -999,7 +1002,7 @@ export function Board({
                 >
                   {items.map(cardView)}
                   {items.length === 0 && (
-                    <div className="drop-hint">Drop cards here</div>
+                    <div className="drop-hint">{t("Drop cards here")}</div>
                   )}
                 </Column>
               );
@@ -1023,10 +1026,10 @@ export function Board({
 
       {selected.size > 0 && (
         <div className="bulk-bar">
-          <span className="bulk-count">{selected.size} selected</span>
+          <span className="bulk-count">{t("{n} selected", { n: selected.size })}</span>
           <span className="bulk-sep" />
           <label className="bulk-move">
-            Move to
+            {t("Move to")}
             <select
               value=""
               onChange={(e) => {
@@ -1034,8 +1037,8 @@ export function Board({
                 if (v) void bulkMove(v === "backlog" ? null : v);
               }}
             >
-              <option value="">choose…</option>
-              <option value="backlog">Backlog</option>
+              <option value="">{t("choose…")}</option>
+              <option value="backlog">{t("Backlog")}</option>
               {sprints
                 .filter((s) => s.status !== "completed")
                 .map((s) => (
@@ -1046,7 +1049,7 @@ export function Board({
             </select>
           </label>
           <button className="ghost" onClick={() => setSelected(new Set())}>
-            Clear
+            {t("Clear")}
           </button>
         </div>
       )}
@@ -1111,20 +1114,20 @@ export function SpaceOverview({
       <div className="ov-top">
         <div className="ov-stats">
           <span className="ov-stat">
-            <b>{cards.length}</b> cards
+            <b>{cards.length}</b> {t("cards")}
           </span>
           <span className="ov-stat">
-            <b>{epics.length}</b> epics
+            <b>{epics.length}</b> {t("epics")}
           </span>
           <span className="ov-stat">
-            <b>{sprints.length}</b> sprints
+            <b>{sprints.length}</b> {t("sprints")}
           </span>
           <span className="ov-stat">
-            <b>{backlog}</b> in backlog
+            <b>{backlog}</b> {t("in backlog")}
           </span>
         </div>
         <button className="open-board" onClick={() => onOpenBoard({})}>
-          <Icon name="grid" size={15} /> Open board
+          <Icon name="grid" size={15} /> {t("Open board")}
         </button>
       </div>
 
@@ -1135,14 +1138,14 @@ export function SpaceOverview({
         >
           <div className="as-head">
             <span className="as-badge">
-              <Icon name="calendar" size={13} /> Current sprint
+              <Icon name="calendar" size={13} /> {t("Current sprint")}
             </span>
             <span className="as-name">{activeSprint.name}</span>
             <span className="sprint-dates">
               {fmtRange(activeSprint.starts_on, activeSprint.ends_on)}
             </span>
             <span className="as-open">
-              Open <Icon name="chevronRight" size={14} />
+              {t("Open")} <Icon name="chevronRight" size={14} />
             </span>
           </div>
           {activeSprint.goal && <div className="as-goal">{activeSprint.goal}</div>}
@@ -1215,10 +1218,10 @@ function SprintHistory({
       <div className="epics-manager card">
         <div className="em-head">
           <h3>
-            <Icon name="calendar" size={15} /> Sprint history
+            <Icon name="calendar" size={15} /> {t("Sprint history")}
           </h3>
           <span className="faint" style={{ fontSize: 12.5 }}>
-            velocity ~{avg} {anyPts ? "pts" : "cards"}/sprint
+            {t("velocity ~{avg} {unit}/sprint", { avg, unit: anyPts ? t("pts") : t("cards") })}
           </span>
         </div>
 
@@ -1227,7 +1230,7 @@ function SprintHistory({
             <button
               key={r.sprint.id}
               className="vel-bar"
-              title={`${r.sprint.name}: ${metric(r)} ${anyPts ? "pts" : "cards"}`}
+              title={`${r.sprint.name}: ${metric(r)} ${anyPts ? t("pts") : t("cards")}`}
               onClick={() => onOpen(r.sprint.id)}
             >
               <span className="vel-val">{metric(r)}</span>
@@ -1255,11 +1258,11 @@ function SprintHistory({
                   {fmtRange(r.sprint.starts_on, r.sprint.ends_on)}
                 </span>
                 <span className="row-count" style={{ minWidth: 120 }}>
-                  {r.cards} card{r.cards === 1 ? "" : "s"}
-                  {anyPts ? ` · ${r.pts} pts` : ""} delivered
+                  {tn("{n} card", "{n} cards", r.cards)}
+                  {anyPts ? ` · ${r.pts} ${t("pts")}` : ""} {t("delivered")}
                 </span>
                 <button className="ghost open-btn" onClick={() => onOpen(r.sprint.id)}>
-                  Open <Icon name="chevronRight" size={13} />
+                  {t("Open")} <Icon name="chevronRight" size={13} />
                 </button>
               </li>
             ))}
@@ -1273,7 +1276,7 @@ function SprintHistory({
 // creates in whatever context the caller wires up, and stays open for rapid add.
 function QuickAdd({
   onAdd,
-  label = "Add a card",
+  label = t("Add a card"),
 }: {
   onAdd: (title: string) => void;
   label?: string;
@@ -1300,7 +1303,7 @@ function QuickAdd({
         autoFocus
         rows={2}
         value={val}
-        placeholder="Card title…"
+        placeholder={t("Card title…")}
         onChange={(e) => setVal(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
@@ -1313,7 +1316,7 @@ function QuickAdd({
         }}
       />
       <div className="col-add-actions">
-        <button onClick={submit}>Add</button>
+        <button onClick={submit}>{t("Add")}</button>
         <button
           className="ghost"
           onClick={() => {
@@ -1321,7 +1324,7 @@ function QuickAdd({
             setVal("");
           }}
         >
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </div>
@@ -1413,7 +1416,7 @@ function CardChip({
       {onToggleSelect && (
         <button
           className={"chip-select" + (selected ? " on" : "")}
-          title={selected ? "Deselect" : "Select"}
+          title={selected ? t("Deselect") : t("Select")}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -1445,31 +1448,31 @@ function CardChip({
       {hasMeta && (
         <div className="chip-meta">
           {prio && (
-            <span className="prio-flag" style={{ color: prio.color }} title={`${prio.label} priority`}>
+            <span className="prio-flag" style={{ color: prio.color }} title={t("{label} priority", { label: t(prio.label) })}>
               <Icon name="flag" size={12} />
             </span>
           )}
           {epic && !hideEpic && <EpicChip epic={epic} small />}
           {hasEstimate && (
-            <span className="pts-badge" title="Estimate (points)">
+            <span className="pts-badge" title={t("Estimate (points)")}>
               {card.estimate}
             </span>
           )}
           {due && (
-            <span className={"card-badge due " + due.cls} title="Due date">
+            <span className={"card-badge due " + due.cls} title={t("Due date")}>
               <Icon name="calendar" size={12} /> {due.label}
             </span>
           )}
           {checklist.length > 0 && (
             <span
               className={"card-badge" + (checked === checklist.length ? " done" : "")}
-              title="Checklist"
+              title={t("Checklist")}
             >
               <Icon name="checkSquare" size={12} /> {checked}/{checklist.length}
             </span>
           )}
           {(card.description?.length ?? 0) > 0 && (
-            <span className="card-badge" title="Has a description">
+            <span className="card-badge" title={t("Has a description")}>
               <Icon name="file" size={12} />
             </span>
           )}
@@ -1515,11 +1518,11 @@ function CardDrawer({
           >
             {COLUMNS.map((c) => (
               <option key={c.key} value={c.key}>
-                {c.label}
+                {t(c.label)}
               </option>
             ))}
           </select>
-          <button className="btn-icon" onClick={onClose} title="Close">
+          <button className="btn-icon" onClick={onClose} title={t("Close")}>
             <Icon name="close" size={18} />
           </button>
         </div>
@@ -1534,12 +1537,12 @@ function CardDrawer({
 
         <div className="drawer-fields">
           <label className="drawer-field">
-            <span className="df-label">Epic</span>
+            <span className="df-label">{t("Epic")}</span>
             <select
               value={card.epic_id ?? ""}
               onChange={(e) => onPatch({ epic_id: e.target.value || null })}
             >
-              <option value="">None</option>
+              <option value="">{t("None")}</option>
               {epics.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.title}
@@ -1548,12 +1551,12 @@ function CardDrawer({
             </select>
           </label>
           <label className="drawer-field">
-            <span className="df-label">Sprint</span>
+            <span className="df-label">{t("Sprint")}</span>
             <select
               value={card.sprint_id ?? ""}
               onChange={(e) => onPatch({ sprint_id: e.target.value || null })}
             >
-              <option value="">Backlog</option>
+              <option value="">{t("Backlog")}</option>
               {sprints.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -1562,12 +1565,12 @@ function CardDrawer({
             </select>
           </label>
           <label className="drawer-field">
-            <span className="df-label">Assignee</span>
+            <span className="df-label">{t("Assignee")}</span>
             <select
               value={card.assignee_id ?? ""}
               onChange={(e) => onPatch({ assignee_id: e.target.value || null })}
             >
-              <option value="">Unassigned</option>
+              <option value="">{t("Unassigned")}</option>
               {members.map((m) => (
                 <option key={m.user_id} value={m.user_id}>
                   {m.display_name}
@@ -1576,7 +1579,7 @@ function CardDrawer({
             </select>
           </label>
           <label className="drawer-field">
-            <span className="df-label">Due date</span>
+            <span className="df-label">{t("Due date")}</span>
             <input
               type="date"
               value={card.due_date ?? ""}
@@ -1584,7 +1587,7 @@ function CardDrawer({
             />
           </label>
           <label className="drawer-field est-field">
-            <span className="df-label">Points</span>
+            <span className="df-label">{t("Points")}</span>
             <input
               type="number"
               min={0}
@@ -1598,16 +1601,16 @@ function CardDrawer({
             />
           </label>
           <label className="drawer-field">
-            <span className="df-label">Priority</span>
+            <span className="df-label">{t("Priority")}</span>
             <select
               value={card.priority ?? 0}
               onChange={(e) => onPatch({ priority: Number(e.target.value) })}
             >
-              <option value={0}>None</option>
-              <option value={1}>Low</option>
-              <option value={2}>Medium</option>
-              <option value={3}>High</option>
-              <option value={4}>Urgent</option>
+              <option value={0}>{t("None")}</option>
+              <option value={1}>{t("Low")}</option>
+              <option value={2}>{t("Medium")}</option>
+              <option value={3}>{t("High")}</option>
+              <option value={4}>{t("Urgent")}</option>
             </select>
           </label>
         </div>
@@ -1618,7 +1621,7 @@ function CardDrawer({
         />
 
         <div className="drawer-section">
-          <div className="df-label">Description</div>
+          <div className="df-label">{t("Description")}</div>
           {editingDesc ? (
             <PageEditor
               initial={card.description}
@@ -1637,7 +1640,7 @@ function CardDrawer({
                   </ReactMarkdown>
                 </div>
               ) : (
-                <span className="faint">Add a description…</span>
+                <span className="faint">{t("Add a description…")}</span>
               )}
             </div>
           )}
@@ -1650,7 +1653,7 @@ function CardDrawer({
 
         <div className="drawer-foot">
           <button className="ghost danger" onClick={onDelete}>
-            <Icon name="trash" size={15} /> Delete card
+            <Icon name="trash" size={15} /> {t("Delete card")}
           </button>
         </div>
       </aside>
@@ -1677,7 +1680,7 @@ function LabelEditor({
 
   return (
     <div className="drawer-section">
-      <div className="df-label">Labels</div>
+      <div className="df-label">{t("Labels")}</div>
       <div className="label-row">
         {labels.map((l, i) => {
           const ls = swatch(l.color);
@@ -1691,7 +1694,7 @@ function LabelEditor({
               {l.text || l.color}
               <button
                 className="label-x"
-                title="Remove label"
+                title={t("Remove label")}
                 onClick={() => onChange(labels.filter((_, j) => j !== i))}
               >
                 <Icon name="close" size={12} />
@@ -1699,18 +1702,18 @@ function LabelEditor({
             </span>
           );
         })}
-        {labels.length === 0 && <span className="faint">No labels</span>}
+        {labels.length === 0 && <span className="faint">{t("No labels")}</span>}
       </div>
       <div className="label-add">
         <ColorDots value={color} onPick={setColor} />
         <input
-          placeholder="Label text (optional)…"
+          placeholder={t("Label text (optional)…")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
         />
         <button className="ghost" type="button" onClick={add}>
-          <Icon name="plus" size={13} /> Add
+          <Icon name="plus" size={13} /> {t("Add")}
         </button>
       </div>
     </div>
@@ -1739,7 +1742,7 @@ function ChecklistEditor({
     <div className="drawer-section">
       <div className="checklist-head">
         <span className="df-label">
-          <Icon name="checkSquare" size={13} /> Checklist
+          <Icon name="checkSquare" size={13} /> {t("Checklist")}
         </span>
         {items.length > 0 && (
           <span className="faint">
@@ -1765,7 +1768,7 @@ function ChecklistEditor({
             <span className="cl-text">{it.text}</span>
             <button
               className="label-x"
-              title="Remove item"
+              title={t("Remove item")}
               onClick={() => onChange(items.filter((_, j) => j !== i))}
             >
               <Icon name="close" size={12} />
@@ -1775,13 +1778,13 @@ function ChecklistEditor({
       </ul>
       <div className="label-add">
         <input
-          placeholder="Add an item…"
+          placeholder={t("Add an item…")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
         />
         <button className="ghost" type="button" onClick={add}>
-          <Icon name="plus" size={13} /> Add
+          <Icon name="plus" size={13} /> {t("Add")}
         </button>
       </div>
     </div>
@@ -1824,7 +1827,7 @@ function EpicsManager({
     else {
       setName("");
       onChange();
-      toast("Epic created");
+      toast(t("Epic created"));
     }
   }
 
@@ -1848,17 +1851,17 @@ function EpicsManager({
   async function remove(ep: Epic) {
     await api.DELETE("/v1/epics/{epic_id}", { params: { path: { epic_id: ep.id } } });
     onChange();
-    toast("Epic deleted");
+    toast(t("Epic deleted"));
   }
 
   return (
     <div className="epics-manager card">
       <div className="em-head">
         <h3>
-          <Icon name="layout" size={15} /> Epics
+          <Icon name="layout" size={15} /> {t("Epics")}
         </h3>
         {onClose && (
-          <button className="btn-icon" onClick={onClose} title="Close">
+          <button className="btn-icon" onClick={onClose} title={t("Close")}>
             <Icon name="close" size={16} />
           </button>
         )}
@@ -1884,9 +1887,9 @@ function EpicsManager({
                   className="epic-programme"
                   value={ep.programme_id ?? ""}
                   onChange={(e) => update(ep, { programme_id: e.target.value || null })}
-                  title="Rolls up into a programme"
+                  title={t("Rolls up into a programme")}
                 >
-                  <option value="">▲ no programme</option>
+                  <option value="">▲ {t("no programme")}</option>
                   {programmes.map((p) => (
                     <option key={p.id} value={p.id}>
                       ▲ {p.name}
@@ -1901,7 +1904,7 @@ function EpicsManager({
               >
                 {EPIC_STATUS.map((s) => (
                   <option key={s.key} value={s.key}>
-                    {s.label}
+                    {t(s.label)}
                   </option>
                 ))}
               </select>
@@ -1913,33 +1916,33 @@ function EpicsManager({
                   </span>
                   <button
                     className="ghost open-btn"
-                    title="Open this epic on the board"
+                    title={t("Open this epic on the board")}
                     onClick={() => onOpen(ep.id)}
                   >
-                    Open <Icon name="chevronRight" size={13} />
+                    {t("Open")} <Icon name="chevronRight" size={13} />
                   </button>
                 </>
               )}
-              <button className="ghost chip-x" title="Delete epic" onClick={() => remove(ep)}>
+              <button className="ghost chip-x" title={t("Delete epic")} onClick={() => remove(ep)}>
                 <Icon name="trash" size={14} />
               </button>
             </li>
           );
         })}
         {epics.length === 0 && (
-          <li className="faint">No epics yet — add one to group cards by theme.</li>
+          <li className="faint">{t("No epics yet — add one to group cards by theme.")}</li>
         )}
       </ul>
 
       <form onSubmit={create} className="epic-create">
         <ColorDots value={color} onPick={setColor} />
         <input
-          placeholder="New epic name…"
+          placeholder={t("New epic name…")}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <button type="submit">
-          <Icon name="plus" size={14} /> Add epic
+          <Icon name="plus" size={14} /> {t("Add epic")}
         </button>
       </form>
     </div>
@@ -1983,7 +1986,7 @@ function SprintsManager({
       setStarts("");
       setEnds("");
       onChange();
-      toast("Sprint created");
+      toast(t("Sprint created"));
     }
   }
 
@@ -2009,17 +2012,17 @@ function SprintsManager({
       params: { path: { sprint_id: sp.id } },
     });
     onChange();
-    toast("Sprint deleted");
+    toast(t("Sprint deleted"));
   }
 
   return (
     <div className="epics-manager card">
       <div className="em-head">
         <h3>
-          <Icon name="calendar" size={15} /> Sprints
+          <Icon name="calendar" size={15} /> {t("Sprints")}
         </h3>
         {onClose && (
-          <button className="btn-icon" onClick={onClose} title="Close">
+          <button className="btn-icon" onClick={onClose} title={t("Close")}>
             <Icon name="close" size={16} />
           </button>
         )}
@@ -2039,7 +2042,7 @@ function SprintsManager({
                   update(sp, { name: e.target.value })
                 }
               />
-              {isCurrentSprint(sp) && <span className="current-badge">Current</span>}
+              {isCurrentSprint(sp) && <span className="current-badge">{t("Current")}</span>}
               <span className="sprint-dates">{fmtRange(sp.starts_on, sp.ends_on)}</span>
               <select
                 className="epic-status"
@@ -2048,7 +2051,7 @@ function SprintsManager({
               >
                 {SPRINT_STATUS.map((s) => (
                   <option key={s.key} value={s.key}>
-                    {s.label}
+                    {t(s.label)}
                   </option>
                 ))}
               </select>
@@ -2060,27 +2063,27 @@ function SprintsManager({
                   </span>
                   <button
                     className="ghost open-btn"
-                    title="Open this sprint on the board"
+                    title={t("Open this sprint on the board")}
                     onClick={() => onOpen(sp.id)}
                   >
-                    Open <Icon name="chevronRight" size={13} />
+                    {t("Open")} <Icon name="chevronRight" size={13} />
                   </button>
                 </>
               )}
-              <button className="ghost chip-x" title="Delete sprint" onClick={() => remove(sp)}>
+              <button className="ghost chip-x" title={t("Delete sprint")} onClick={() => remove(sp)}>
                 <Icon name="trash" size={14} />
               </button>
             </li>
           );
         })}
         {sprints.length === 0 && (
-          <li className="faint">No sprints yet — this space runs as plain kanban.</li>
+          <li className="faint">{t("No sprints yet — this space runs as plain kanban.")}</li>
         )}
       </ul>
 
       <form onSubmit={create} className="sprint-create">
         <input
-          placeholder="New sprint name…"
+          placeholder={t("New sprint name…")}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -2088,16 +2091,16 @@ function SprintsManager({
           type="date"
           value={starts}
           onChange={(e) => setStarts(e.target.value)}
-          title="Start date"
+          title={t("Start date")}
         />
         <input
           type="date"
           value={ends}
           onChange={(e) => setEnds(e.target.value)}
-          title="End date"
+          title={t("End date")}
         />
         <button type="submit">
-          <Icon name="plus" size={14} /> Add sprint
+          <Icon name="plus" size={14} /> {t("Add sprint")}
         </button>
       </form>
     </div>

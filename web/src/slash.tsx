@@ -15,6 +15,7 @@ import Suggestion, {
 } from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
 import { Icon, type IconName } from "./icons";
+import { t } from "./i18n";
 
 type Cmd = {
   title: string;
@@ -164,7 +165,7 @@ const SlashList = forwardRef(function SlashList(
   if (props.items.length === 0) {
     return (
       <div className="slash-menu">
-        <div className="slash-empty">No matching blocks</div>
+        <div className="slash-empty">{t("No matching blocks")}</div>
       </div>
     );
   }
@@ -184,8 +185,8 @@ const SlashList = forwardRef(function SlashList(
             <Icon name={item.icon} size={16} />
           </span>
           <span className="slash-txt">
-            <span className="slash-title">{item.title}</span>
-            <span className="slash-desc">{item.desc}</span>
+            <span className="slash-title">{t(item.title)}</span>
+            <span className="slash-desc">{t(item.desc)}</span>
           </span>
         </button>
       ))}

@@ -7,12 +7,14 @@ import type { components } from "./api/schema";
 import { Icon } from "./icons";
 import { useToast } from "./toast";
 import { msg } from "./util";
+import { t, tn } from "./i18n";
 import { EPIC_COLORS, swatch, fmtRange } from "./board";
 
 type Programme = components["schemas"]["Programme"];
 type RoadmapEpic = components["schemas"]["RoadmapEpic"];
 
 const COLOR_KEYS = Object.keys(EPIC_COLORS);
+// Labels are English keys; translated at render via t(st.label).
 const PROG_STATUS: { key: string; label: string }[] = [
   { key: "planned", label: "Planned" },
   { key: "active", label: "Active" },
@@ -75,7 +77,7 @@ export function RoadmapView({
       setEnds("");
       setCreating(false);
       load();
-      toast("Programme created");
+      toast(t("Programme created"));
     }
   }
 
@@ -102,24 +104,25 @@ export function RoadmapView({
       params: { path: { programme_id: p.id } },
     });
     load();
-    toast("Programme deleted");
+    toast(t("Programme deleted"));
   }
 
   return (
     <div className="content wide">
       <div className="page-head">
         <div className="title-row">
-          <h1>Roadmap</h1>
+          <h1>{t("Roadmap")}</h1>
         </div>
         <div className="head-actions">
           <button onClick={() => setCreating((c) => !c)}>
-            <Icon name="plus" size={15} /> New programme
+            <Icon name="plus" size={15} /> {t("New programme")}
           </button>
         </div>
       </div>
       <p className="sub">
-        Programmes group work across spaces. Link epics to a programme from a
-        board's Epics panel to see them roll up here.
+        {t(
+          "Programmes group work across spaces. Link epics to a programme from a board's Epics panel to see them roll up here.",
+        )}
       </p>
 
       {creating && (
@@ -137,14 +140,14 @@ export function RoadmapView({
             ))}
           </div>
           <input
-            placeholder="Programme name…"
+            placeholder={t("Programme name…")}
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoFocus
           />
-          <input type="date" value={starts} onChange={(e) => setStarts(e.target.value)} title="Start" />
-          <input type="date" value={ends} onChange={(e) => setEnds(e.target.value)} title="End" />
-          <button type="submit">Create</button>
+          <input type="date" value={starts} onChange={(e) => setStarts(e.target.value)} title={t("Start")} />
+          <input type="date" value={ends} onChange={(e) => setEnds(e.target.value)} title={t("End")} />
+          <button type="submit">{t("Create")}</button>
         </form>
       )}
 
@@ -153,8 +156,8 @@ export function RoadmapView({
           <span className="em-ic">
             <Icon name="target" size={22} />
           </span>
-          <div>No programmes yet.</div>
-          <div className="faint">Create one to roll up epics across your spaces.</div>
+          <div>{t("No programmes yet.")}</div>
+          <div className="faint">{t("Create one to roll up epics across your spaces.")}</div>
         </div>
       )}
 
@@ -184,11 +187,11 @@ export function RoadmapView({
                 >
                   {PROG_STATUS.map((st) => (
                     <option key={st.key} value={st.key}>
-                      {st.label}
+                      {t(st.label)}
                     </option>
                   ))}
                 </select>
-                <button className="ghost chip-x" title="Delete programme" onClick={() => remove(p)}>
+                <button className="ghost chip-x" title={t("Delete programme")} onClick={() => remove(p)}>
                   <Icon name="trash" size={14} />
                 </button>
               </div>
@@ -198,7 +201,7 @@ export function RoadmapView({
                   <Icon name="calendar" size={12} /> {fmtRange(p.starts_on, p.ends_on)}
                 </span>
                 <span className="prog-rollup">
-                  {done}/{total} cards · {es.length} epic{es.length === 1 ? "" : "s"}
+                  {t("{done}/{total} cards", { done, total })} · {tn("{n} epic", "{n} epics", es.length)}
                 </span>
               </div>
               <div className="progress-bar big">
@@ -216,7 +219,7 @@ export function RoadmapView({
                       key={e.epic_id}
                       className="prog-epic"
                       onClick={() => onOpenSpace(e.space_id)}
-                      title={`Open ${e.space_name}`}
+                      title={t("Open {name}", { name: e.space_name })}
                     >
                       <span className="epic-dot" style={{ background: es2.solid }} />
                       <span className="prog-epic-title">{e.title}</span>
@@ -234,7 +237,7 @@ export function RoadmapView({
                   );
                 })}
                 {es.length === 0 && (
-                  <li className="faint prog-empty">No epics linked yet.</li>
+                  <li className="faint prog-empty">{t("No epics linked yet.")}</li>
                 )}
               </ul>
             </div>
