@@ -100,6 +100,10 @@ pub(crate) fn verify_password(pw: &str, hash: &str) -> bool {
     zero_auth::verify_password(pw, hash)
 }
 
+pub(crate) fn verify_credential(pw: &str, stored: Option<&str>) -> bool {
+    zero_auth::verify_credential(pw, stored)
+}
+
 fn org_slug(name: &str) -> String {
     let s = slug::slugify(name);
     if s.is_empty() { "org".into() } else { s }
@@ -169,7 +173,7 @@ pub async fn signup(
     {
         Ok(id) => id,
         Err(e) if is_unique_violation(&e) => {
-            return Err(AppError::Conflict("email already registered"));
+            return Err(AppError::Conflict("could not create account"));
         }
         Err(e) => return Err(e.into()),
     };
@@ -205,28 +209,45 @@ pub struct LoginReq {
 
 #[utoipa::path(
     post, path = "/v1/auth/login", request_body = LoginReq, tag = "auth",
-    responses((status = 200, body = AuthResponse), (status = 401), (status = 403))
+    responses((status = 200, body = AuthResponse), (status = 401), (status = 403), (status = 429))
 )]
 pub async fn login(
     State(state): State<AppState>,
     session: Session,
     Json(req): Json<LoginReq>,
 ) -> Result<Json<AuthResponse>, AppError> {
-    let row = sqlx::query("select id, password_hash from users where email = $1")
-        .bind(&req.email)
-        .fetch_optional(&state.pool)
-        .await?;
-    let Some(row) = row else {
-        return Err(AppError::Unauthorized);
-    };
-    let user_id: Uuid = row.get("id");
-    let stored: Option<String> = row.get("password_hash");
-    let Some(stored) = stored else {
-        return Err(AppError::Unauthorized);
-    };
-    if !verify_password(&req.password, &stored) {
+    let account = req.email.trim().to_lowercase();
+
+    // Fail-closed lockout gate: too many recent failures → 429 before any work.
+    match zero_auth::lockout::check(&state.pool, &account).await {
+        Ok(()) => {}
+        Err(zero_auth::lockout::CheckError::Locked(l)) => {
+            return Err(AppError::TooManyRequests(Some(l.retry_after.as_secs())));
+        }
+        Err(zero_auth::lockout::CheckError::Db(e)) => return Err(AppError::Db(e)),
+    }
+
+    // Look the user up, but do NOT branch on an absent row or null hash: the
+    // verify step below spends argon2 time on every path, so an unknown email,
+    // a null hash and a wrong password are indistinguishable (no timing oracle).
+    let found: Option<(Uuid, Option<String>)> =
+        sqlx::query("select id, password_hash from users where email = $1")
+            .bind(&req.email)
+            .fetch_optional(&state.pool)
+            .await?
+            .map(|row| (row.get("id"), row.get("password_hash")));
+
+    let stored_hash: Option<&str> = found.as_ref().and_then(|(_, h)| h.as_deref());
+    if !verify_credential(&req.password, stored_hash) {
+        let _ =
+            zero_auth::lockout::record_failure(&state.pool, &account, zero_auth::lockout::Policy::default())
+                .await;
         return Err(AppError::Unauthorized);
     }
+    let Some((user_id, _)) = found else {
+        return Err(AppError::Unauthorized);
+    };
+    let _ = zero_auth::lockout::clear(&state.pool, &account).await;
 
     // Discover the user's tenant. The memberships policy also permits a user's
     // own rows via app.user_id (migration 0003), so this cross-tenant lookup is

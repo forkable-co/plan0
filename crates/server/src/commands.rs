@@ -39,6 +39,7 @@ fn cmd_err(e: AppError) -> CommandError {
         AppError::Conflict(m) => CommandError::Failed(m.to_string()),
         AppError::Db(e) => CommandError::Failed(e.to_string()),
         AppError::Internal(e) => CommandError::Failed(e.to_string()),
+        AppError::TooManyRequests(_) => CommandError::Failed("too many requests".to_string()),
     }
 }
 
