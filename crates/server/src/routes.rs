@@ -1101,4 +1101,105 @@ mod tests {
         );
         Ok(())
     }
+
+    // The shared login-hardening standard: repeated password failures lock the
+    // account (429), an unknown email is indistinguishable from a wrong password
+    // (same 401), and clearing the lockout restores a correct login. IP rate
+    // limiting is OFF here, so the only 429 can come from the lockout gate.
+    // Needs DB.
+    #[tokio::test]
+    #[ignore]
+    async fn login_lockout_and_enumeration_parity() -> anyhow::Result<()> {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL for the login-hardening test");
+        let pool = PgPool::connect(&url).await?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        let sessions = session_layer(&pool, false).await?;
+        let state = AppState {
+            pool: pool.clone(),
+            authz: PgAuthz::new(pool.clone()),
+            store: std::sync::Arc::new(object_store::memory::InMemory::new()),
+            mailer: crate::email::Mailer::Memory(std::sync::Arc::new(std::sync::Mutex::new(
+                Vec::new(),
+            ))),
+            email_cfg: crate::email::EmailConfig {
+                app_name: "plan0".into(),
+                from: "plan0 <noreply@forkable.co>".parse().unwrap(),
+                base_url: "http://localhost:8080".into(),
+            },
+        };
+        // Rate limiting disabled: isolate the lockout behaviour from the IP limiter.
+        let mut server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, false));
+        server.save_cookies();
+
+        // A fresh, unique account (unique email keeps the cross-tenant
+        // login_attempts row isolated from other tests). Signup logs it in.
+        let email = format!("lock-{}@example.test", Uuid::new_v4());
+        let org = format!("Org {}", Uuid::new_v4());
+        server
+            .post("/v1/auth/signup")
+            .json(&json!({
+                "email": email, "display_name": "A",
+                "password": "password123", "org_name": org
+            }))
+            .await
+            .assert_status_ok();
+
+        // An email that was never registered: must look exactly like a wrong password.
+        let unknown_email = format!("ghost-{}@example.test", Uuid::new_v4());
+        let r_unknown = server
+            .post("/v1/auth/login")
+            .json(&json!({ "email": unknown_email, "password": "whatever" }))
+            .await;
+        r_unknown.assert_status(StatusCode::UNAUTHORIZED);
+
+        // Fail the known account `max_failures` times with the WRONG password;
+        // each attempt is a 401 (the account is not yet locked).
+        let max = zero_auth::lockout::Policy::default().max_failures;
+        let mut first_wrong_body: Option<String> = None;
+        for i in 0..max {
+            let r = server
+                .post("/v1/auth/login")
+                .json(&json!({ "email": email, "password": "wrongpass" }))
+                .await;
+            r.assert_status(StatusCode::UNAUTHORIZED);
+            if i == 0 {
+                first_wrong_body = Some(r.text());
+            }
+        }
+
+        // Enumeration parity: unknown email and wrong password are indistinguishable
+        // — same status and same body, no distinct signal of account existence.
+        assert_eq!(
+            r_unknown.text(),
+            first_wrong_body.unwrap(),
+            "unknown-email 401 must be byte-identical to a wrong-password 401"
+        );
+
+        // The next attempt trips the lockout: 429 (TooManyRequests), not 401.
+        let locked = server
+            .post("/v1/auth/login")
+            .json(&json!({ "email": email, "password": "wrongpass" }))
+            .await;
+        locked.assert_status(StatusCode::TOO_MANY_REQUESTS);
+
+        // Even the CORRECT password is refused with 429 while the account is locked.
+        let locked_ok = server
+            .post("/v1/auth/login")
+            .json(&json!({ "email": email, "password": "password123" }))
+            .await;
+        locked_ok.assert_status(StatusCode::TOO_MANY_REQUESTS);
+
+        // Clearing the lockout (as a successful login does) restores access.
+        zero_auth::lockout::clear(&pool, &email.to_lowercase()).await?;
+        let good = server
+            .post("/v1/auth/login")
+            .json(&json!({ "email": email, "password": "password123" }))
+            .await;
+        good.assert_status_ok();
+
+        // Clean up the cross-tenant lockout row so the test leaves no state behind.
+        zero_auth::lockout::clear(&pool, &email.to_lowercase()).await?;
+        zero_auth::lockout::clear(&pool, &unknown_email.to_lowercase()).await?;
+        Ok(())
+    }
 }
