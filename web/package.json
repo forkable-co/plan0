@@ -12,7 +12,8 @@
     "gen:api": "openapi-typescript openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
-    "@0/tokens": "github:forkable-co/0-ui#86190f0e973e9cc7007c2bac1c9726e464cacbec&path:packages/tokens",
+    "@0/tokens": "github:forkable-co/0-ui#9e9a35535c70049a0d41451c0b5e2ee5a26ec163&path:packages/tokens",
+    "@0/ui": "github:forkable-co/0-ui#9e9a35535c70049a0d41451c0b5e2ee5a26ec163&path:packages/ui",
     "@dnd-kit/core": "^6.3.1",
     "@tiptap/core": "3.35.2",
     "@tiptap/extension-image": "3.35.2",
