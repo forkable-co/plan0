@@ -507,6 +507,101 @@ select::-ms-expand { display: none; }
 }
 .ui-select-check { color: var(--accent); flex-shrink: 0; }
 
+/* Custom DatePicker trigger + calendar popover */
+.ui-date .ui-select-text { flex: 1; }
+.ui-date-ic { color: var(--muted); flex-shrink: 0; }
+.ui-date:hover .ui-date-ic,
+.ui-date[data-open] .ui-date-ic { color: var(--ink); }
+
+.ui-cal {
+  position: fixed;
+  z-index: 1000;
+  width: 258px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-lg);
+  animation: ui-select-in 0.1s ease-out;
+}
+.ui-cal:focus { outline: none; }
+.ui-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.ui-cal-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+.ui-cal-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-cal-nav:hover { background: var(--surface-3); color: var(--ink); }
+.ui-cal-prev .ui-select-chev { transform: rotate(90deg); }
+.ui-cal-next .ui-select-chev { transform: rotate(-90deg); }
+.ui-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.ui-cal-dow { margin-bottom: 4px; }
+.ui-cal-dowc {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--faint);
+  padding: 2px 0;
+  text-transform: uppercase;
+}
+.ui-cal-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border: none;
+  background: transparent;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ui-cal-day:hover,
+.ui-cal-day.is-active { background: var(--surface-3); }
+.ui-cal-day.is-out { color: var(--faint); }
+.ui-cal-day.is-today { font-weight: 700; color: var(--accent-ink); }
+.ui-cal-day.is-sel,
+.ui-cal-day.is-sel.is-active { background: var(--accent); color: #fff; font-weight: 600; }
+.ui-cal-day.is-sel:hover { background: var(--accent-hover); }
+.ui-cal-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ui-cal-link {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.ui-cal-link:hover { background: var(--accent-weak); }
+
 /* Date & time inputs: keep the box on-system with the rest, tame the picker icon */
 input[type="date"],
 input[type="datetime-local"],
@@ -1260,7 +1355,7 @@ li.muted:hover { background: transparent; }
 .sprint-create { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
 .sprint-create input[type="text"],
 .sprint-create input:not([type]) { flex: 1; min-width: 140px; margin: 0; }
-.sprint-create input[type="date"] { margin: 0; width: auto; flex: none; color: var(--muted); }
+.sprint-create .ui-date { margin: 0; width: auto; flex: none; min-width: 150px; }
 .sprint-create button { flex: none; }
 .epic-programme { margin: 0; width: auto; flex: none; max-width: 150px; font-size: 12.5px; }
 
@@ -1312,8 +1407,8 @@ li.muted:hover { background: transparent; }
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
-.prog-create input:not([type="date"]) { flex: 1; min-width: 180px; margin: 0; }
-.prog-create input[type="date"] { margin: 0; width: auto; flex: none; color: var(--muted); }
+.prog-create input { flex: 1; min-width: 180px; margin: 0; }
+.prog-create .ui-date { margin: 0; width: auto; flex: none; min-width: 150px; }
 .prog-create button { flex: none; }
 
 .roadmap { display: flex; flex-direction: column; gap: 16px; }

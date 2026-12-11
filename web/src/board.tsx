@@ -16,7 +16,7 @@ import {
 import { api } from "./api/client";
 import type { components } from "./api/schema";
 import { Icon } from "./icons";
-import { Select } from "./ui";
+import { Select, DatePicker } from "./ui";
 import { useToast } from "./toast";
 import { PageEditor } from "./editor";
 import { msg, initialsOf } from "./util";
@@ -1572,10 +1572,10 @@ function CardDrawer({
           </label>
           <label className="drawer-field">
             <span className="df-label">{t("Due date")}</span>
-            <input
-              type="date"
+            <DatePicker
               value={card.due_date ?? ""}
-              onChange={(e) => onPatch({ due_date: e.target.value || null })}
+              ariaLabel={t("Due date")}
+              onChange={(v) => onPatch({ due_date: v })}
             />
           </label>
           <label className="drawer-field est-field">
@@ -2069,17 +2069,17 @@ function SprintsManager({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <input
-          type="date"
+        <DatePicker
           value={starts}
-          onChange={(e) => setStarts(e.target.value)}
-          title={t("Start date")}
+          onChange={(v) => setStarts(v ?? "")}
+          ariaLabel={t("Start date")}
+          placeholder={t("Start")}
         />
-        <input
-          type="date"
+        <DatePicker
           value={ends}
-          onChange={(e) => setEnds(e.target.value)}
-          title={t("End date")}
+          onChange={(v) => setEnds(v ?? "")}
+          ariaLabel={t("End date")}
+          placeholder={t("End")}
         />
         <button type="submit">
           <Icon name="plus" size={14} /> {t("Add sprint")}

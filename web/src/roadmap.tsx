@@ -9,7 +9,7 @@ import { useToast } from "./toast";
 import { msg } from "./util";
 import { t, tn } from "./i18n";
 import { EPIC_COLORS, swatch, fmtRange } from "./board";
-import { Select } from "./ui";
+import { Select, DatePicker } from "./ui";
 
 type Programme = components["schemas"]["Programme"];
 type RoadmapEpic = components["schemas"]["RoadmapEpic"];
@@ -146,8 +146,8 @@ export function RoadmapView({
             onChange={(e) => setName(e.target.value)}
             autoFocus
           />
-          <input type="date" value={starts} onChange={(e) => setStarts(e.target.value)} title={t("Start")} />
-          <input type="date" value={ends} onChange={(e) => setEnds(e.target.value)} title={t("End")} />
+          <DatePicker value={starts} onChange={(v) => setStarts(v ?? "")} ariaLabel={t("Start")} placeholder={t("Start")} />
+          <DatePicker value={ends} onChange={(v) => setEnds(v ?? "")} ariaLabel={t("End")} placeholder={t("End")} />
           <button type="submit">{t("Create")}</button>
         </form>
       )}

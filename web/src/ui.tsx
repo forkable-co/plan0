@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
+import { t, activeLocale } from "./i18n/runtime";
 
 export type SelectOption = {
   value: string;
@@ -219,6 +220,261 @@ export function Select({
                 </button>
               );
             })}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+// ── DatePicker: a custom calendar popover, because the native <input type=date>
+// calendar popup is browser chrome that CSS cannot style. ──
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const toISO = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+function fromISO(s: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+function addDays(d: Date, n: number): Date {
+  const r = new Date(d);
+  r.setDate(r.getDate() + n);
+  return r;
+}
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+function normMonth(y: number, m: number): { y: number; m: number } {
+  if (m < 0) return { y: y - 1, m: 11 };
+  if (m > 11) return { y: y + 1, m: 0 };
+  return { y, m };
+}
+/** First day of week for a locale as a JS getDay() index (0=Sun..6=Sat). */
+function firstDOW(locale: string): number {
+  try {
+    const l = new Intl.Locale(locale) as Intl.Locale & {
+      weekInfo?: { firstDay: number };
+      getWeekInfo?: () => { firstDay: number };
+    };
+    const wi = typeof l.getWeekInfo === "function" ? l.getWeekInfo() : l.weekInfo;
+    if (wi?.firstDay) return wi.firstDay % 7; // 7(Sun)→0, 1(Mon)→1…
+  } catch {
+    /* fall through */
+  }
+  return locale.toLowerCase().startsWith("en") ? 0 : 1;
+}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function DatePicker({
+  value,
+  onChange,
+  className,
+  ariaLabel,
+  placeholder = "—",
+}: {
+  value: string;
+  onChange: (value: string | null) => void;
+  className?: string;
+  ariaLabel?: string;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<MenuPos | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  const locale = activeLocale();
+  const selected = fromISO(value);
+  const today = new Date();
+  const [view, setView] = useState(() => {
+    const d = selected ?? today;
+    return { y: d.getFullYear(), m: d.getMonth() };
+  });
+  const [active, setActive] = useState<Date>(() => selected ?? today);
+
+  const place = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom;
+    const drop: "down" | "up" = below < 332 && r.top > below ? "up" : "down";
+    setPos({ left: r.left, top: drop === "down" ? r.bottom + 6 : r.top - 6, width: r.width, drop });
+  }, []);
+
+  // On open: re-sync the view to the current value and position the popover.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const d = fromISO(value) ?? new Date();
+    setView({ y: d.getFullYear(), m: d.getMonth() });
+    setActive(d);
+    place();
+  }, [open, value, place]);
+
+  useLayoutEffect(() => {
+    if (open && pos) popRef.current?.focus();
+  }, [open, pos]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const n = e.target as Node;
+      if (triggerRef.current?.contains(n) || popRef.current?.contains(n)) return;
+      setOpen(false);
+    };
+    const onScroll = () => setOpen(false);
+    const onResize = () => place();
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [open, place]);
+
+  const fdow = firstDOW(locale);
+  const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
+    new Date(view.y, view.m, 1),
+  );
+  const narrow = new Intl.DateTimeFormat(locale, { weekday: "narrow" });
+  const sundayRef = new Date(2023, 0, 1); // a Sunday
+  const weekdays = Array.from({ length: 7 }, (_, i) => narrow.format(addDays(sundayRef, fdow + i)));
+
+  const first = new Date(view.y, view.m, 1);
+  const lead = (first.getDay() - fdow + 7) % 7;
+  const gridStart = addDays(first, -lead);
+  const days = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
+
+  const display = selected
+    ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(
+        selected,
+      )
+    : null;
+
+  const commit = (d: Date) => {
+    onChange(toISO(d));
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+  const clear = () => {
+    onChange(null);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+  const shift = (delta: number) =>
+    setActive((a) => {
+      const n = addDays(a, delta);
+      setView({ y: n.getFullYear(), m: n.getMonth() });
+      return n;
+    });
+
+  const onKey = (e: React.KeyboardEvent) => {
+    switch (e.key) {
+      case "ArrowLeft": e.preventDefault(); shift(-1); break;
+      case "ArrowRight": e.preventDefault(); shift(1); break;
+      case "ArrowUp": e.preventDefault(); shift(-7); break;
+      case "ArrowDown": e.preventDefault(); shift(7); break;
+      case "PageUp": e.preventDefault(); setView((v) => normMonth(v.y, v.m - 1)); break;
+      case "PageDown": e.preventDefault(); setView((v) => normMonth(v.y, v.m + 1)); break;
+      case "Enter":
+      case " ": e.preventDefault(); commit(active); break;
+      case "Escape":
+      case "Tab": setOpen(false); triggerRef.current?.focus(); break;
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`ui-select ui-date${className ? ` ${className}` : ""}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-open={open || undefined}
+      >
+        <span className={`ui-select-text${!display ? " is-placeholder" : ""}`}>
+          {display ?? placeholder}
+        </span>
+        <Icon name="calendar" size={15} className="ui-date-ic" />
+      </button>
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={popRef}
+            className="ui-cal"
+            role="dialog"
+            aria-label={ariaLabel}
+            tabIndex={-1}
+            onKeyDown={onKey}
+            style={{
+              left: pos.left,
+              ...(pos.drop === "down"
+                ? { top: pos.top }
+                : { bottom: window.innerHeight - pos.top }),
+            }}
+          >
+            <div className="ui-cal-head">
+              <button
+                type="button"
+                className="ui-cal-nav ui-cal-prev"
+                onClick={() => setView((v) => normMonth(v.y, v.m - 1))}
+                aria-label={t("Previous month")}
+              >
+                <Chevron />
+              </button>
+              <span className="ui-cal-title">{cap(monthLabel)}</span>
+              <button
+                type="button"
+                className="ui-cal-nav ui-cal-next"
+                onClick={() => setView((v) => normMonth(v.y, v.m + 1))}
+                aria-label={t("Next month")}
+              >
+                <Chevron />
+              </button>
+            </div>
+            <div className="ui-cal-grid ui-cal-dow">
+              {weekdays.map((w, i) => (
+                <span key={i} className="ui-cal-dowc">
+                  {w}
+                </span>
+              ))}
+            </div>
+            <div className="ui-cal-grid" role="grid">
+              {days.map((d, i) => {
+                const inMonth = d.getMonth() === view.m;
+                const isSel = !!selected && sameDay(d, selected);
+                const isToday = sameDay(d, today);
+                const isActive = sameDay(d, active);
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    tabIndex={-1}
+                    aria-selected={isSel}
+                    className={`ui-cal-day${inMonth ? "" : " is-out"}${isSel ? " is-sel" : ""}${
+                      isToday ? " is-today" : ""
+                    }${isActive ? " is-active" : ""}`}
+                    onMouseEnter={() => setActive(d)}
+                    onClick={() => commit(d)}
+                  >
+                    {d.getDate()}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ui-cal-foot">
+              <button type="button" className="ui-cal-link" onClick={clear}>
+                {t("Clear")}
+              </button>
+              <button type="button" className="ui-cal-link" onClick={() => commit(new Date())}>
+                {t("Today")}
+              </button>
+            </div>
           </div>,
           document.body,
         )}
