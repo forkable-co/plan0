@@ -10,6 +10,7 @@ import { Board, SpaceOverview } from "./board";
 import { RoadmapView } from "./roadmap";
 import { msg, initialsOf } from "./util";
 import { t, LocalePicker } from "./i18n";
+import { Select } from "./ui";
 
 type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
@@ -810,13 +811,15 @@ function MembersPanel() {
         </div>
         <div>
           <label>{t("Role")}</label>
-          <select
+          <Select
             value={role}
-            onChange={(e) => setRole(e.target.value as "member" | "admin")}
-          >
-            <option value="member">{t("member")}</option>
-            <option value="admin">{t("admin")}</option>
-          </select>
+            ariaLabel={t("Role")}
+            onChange={(v) => setRole(v as "member" | "admin")}
+            options={[
+              { value: "member", label: t("member") },
+              { value: "admin", label: t("admin") },
+            ]}
+          />
         </div>
         <button type="submit">{t("Add")}</button>
       </form>
@@ -861,15 +864,15 @@ function MembersPanel() {
         </div>
         <div>
           <label>{t("Role")}</label>
-          <select
+          <Select
             value={inviteRole}
-            onChange={(e) =>
-              setInviteRole(e.target.value as "member" | "admin")
-            }
-          >
-            <option value="member">{t("member")}</option>
-            <option value="admin">{t("admin")}</option>
-          </select>
+            ariaLabel={t("Role")}
+            onChange={(v) => setInviteRole(v as "member" | "admin")}
+            options={[
+              { value: "member", label: t("member") },
+              { value: "admin", label: t("admin") },
+            ]}
+          />
         </div>
         <button type="submit">{t("Send invite")}</button>
       </form>
@@ -1349,43 +1352,41 @@ function SharePanel({
       <form onSubmit={add} className="row">
         <div>
           <label>{t("Type")}</label>
-          <select
+          <Select
             value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as "user" | "group");
+            ariaLabel={t("Type")}
+            onChange={(v) => {
+              setKind(v as "user" | "group");
               setSubjectId("");
             }}
-          >
-            <option value="user">{t("Person")}</option>
-            <option value="group">{t("Team")}</option>
-          </select>
+            options={[
+              { value: "user", label: t("Person") },
+              { value: "group", label: t("Team") },
+            ]}
+          />
         </div>
         <div>
           <label>{kind === "user" ? t("Person") : t("Team")}</label>
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-            <option value="">{t("Select…")}</option>
-            {kind === "user"
-              ? members.map((m) => (
-                  <option key={m.user_id} value={m.user_id}>
-                    {m.email}
-                  </option>
-                ))
-              : groups.map((gr) => (
-                  <option key={gr.id} value={gr.id}>
-                    {gr.name}
-                  </option>
-                ))}
-          </select>
+          <Select
+            value={subjectId}
+            placeholder={t("Select…")}
+            ariaLabel={kind === "user" ? t("Person") : t("Team")}
+            onChange={setSubjectId}
+            options={
+              kind === "user"
+                ? members.map((m) => ({ value: m.user_id, label: m.email }))
+                : groups.map((gr) => ({ value: gr.id, label: gr.name }))
+            }
+          />
         </div>
         <div>
           <label>{t("Access")}</label>
-          <select value={relation} onChange={(e) => setRelation(e.target.value)}>
-            {relations.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={relation}
+            ariaLabel={t("Access")}
+            onChange={setRelation}
+            options={relations.map((r) => ({ value: r, label: r }))}
+          />
         </div>
         <button type="submit">{t("Grant")}</button>
       </form>
@@ -1898,14 +1899,13 @@ function GroupsPanel() {
           <form onSubmit={addMember} className="row">
             <div>
               <label>{t("Add member")}</label>
-              <select value={addUser} onChange={(e) => setAddUser(e.target.value)}>
-                <option value="">{t("Select…")}</option>
-                {members.map((m) => (
-                  <option key={m.user_id} value={m.user_id}>
-                    {m.email}
-                  </option>
-                ))}
-              </select>
+              <Select
+                value={addUser}
+                placeholder={t("Select…")}
+                ariaLabel={t("Add member")}
+                onChange={setAddUser}
+                options={members.map((m) => ({ value: m.user_id, label: m.email }))}
+              />
             </div>
             <button type="submit">{t("Add")}</button>
           </form>

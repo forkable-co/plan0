@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { LOCALES, activeLocale, loadLocale, t, type LocaleInfo } from "./runtime";
+import { Select } from "../ui";
 
 export { t, tc, tn, LOCALES, activeLocale } from "./runtime";
 export type { LocaleInfo } from "./runtime";
@@ -48,20 +49,17 @@ export function LocalePicker({ className }: { className?: string }) {
   const { locale, setLocale, locales } = useLocale();
   if (locales.length === 0) return null;
   return (
-    <select
+    <Select
+      variant="ghost"
       className={className}
       value={locale}
-      onChange={(e) => setLocale(e.target.value)}
-      aria-label={t("Language")}
-      title={t("Language")}
-    >
-      <option value="en">English</option>
-      {locales.map((l) => (
-        <option key={l.locale} value={l.locale}>
-          {l.name}
-        </option>
-      ))}
-    </select>
+      onChange={setLocale}
+      ariaLabel={t("Language")}
+      options={[
+        { value: "en", label: "English" },
+        ...locales.map((l) => ({ value: l.locale, label: l.name })),
+      ]}
+    />
   );
 }
 

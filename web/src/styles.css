@@ -211,21 +211,17 @@ code {
 .side-empty { padding: 6px 9px; color: var(--faint); font-size: 13px; }
 
 .side-foot { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
-.side-locale {
+.ui-select.side-locale {
   width: 100%;
   margin: 2px 0 6px;
-  padding: 6px 28px 6px 9px;
+  padding: 6px 8px 6px 9px;
   border: 1px solid var(--line);
   background-color: var(--surface-2);
-  background-position: right 9px center;
-  background-size: 13px;
   color: var(--muted);
   border-radius: var(--r-sm);
-  font: inherit;
   font-size: 13px;
-  cursor: pointer;
 }
-.side-locale:hover { background-color: var(--surface-3); color: var(--ink); }
+.ui-select.side-locale:hover { background-color: var(--surface-3); color: var(--ink); border-color: var(--line); }
 .side-user {
   display: flex;
   align-items: center;
@@ -395,6 +391,121 @@ select {
   background-size: 14px;
 }
 select::-ms-expand { display: none; }
+
+/* ── Custom Select (ui.tsx): styled trigger + portal menu, replaces native <select> ── */
+.ui-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.2;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+}
+.ui-select:hover { border-color: var(--muted); }
+.ui-select:focus-visible,
+.ui-select[data-open] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.ui-select:disabled { opacity: 0.55; cursor: not-allowed; }
+.ui-select-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.ui-select-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-select-text.is-placeholder { color: var(--faint); }
+.ui-select-chev {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.14s ease, color 0.12s;
+}
+.ui-select[data-open] .ui-select-chev { transform: rotate(180deg); color: var(--ink); }
+
+/* Ghost: borderless, for inline / in-table fields */
+.ui-select--ghost {
+  border-color: transparent;
+  background: transparent;
+  padding: 5px 6px 5px 8px;
+}
+.ui-select--ghost:hover { border-color: transparent; background: var(--surface-3); }
+
+/* Inverse: for dark bars (e.g. bulk-move) */
+.ui-select--inverse {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+.ui-select--inverse:hover { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.34); }
+.ui-select--inverse .ui-select-chev { color: rgba(255, 255, 255, 0.75); }
+
+.ui-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06) inset;
+}
+
+.ui-select-menu {
+  position: fixed;
+  z-index: 1000;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-lg);
+  font-size: 13.5px;
+  animation: ui-select-in 0.1s ease-out;
+}
+@keyframes ui-select-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ui-select-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ui-select-opt.is-active { background: var(--surface-3); }
+.ui-select-opt.is-selected { font-weight: 600; }
+.ui-select-opt:disabled { opacity: 0.5; cursor: not-allowed; }
+.ui-select-opt-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-select-check { color: var(--accent); flex-shrink: 0; }
 
 /* Date & time inputs: keep the box on-system with the rest, tame the picker icon */
 input[type="date"],
@@ -658,17 +769,16 @@ li.muted:hover { background: transparent; }
   border-radius: var(--r);
   color: var(--muted);
 }
-.field-inline select {
-  border: 0;
-  background-color: transparent;
-  background-position: right 4px center;
-  background-size: 13px;
+.field-inline .ui-select {
+  width: auto;
   margin: 0;
-  padding: 0 24px 0 8px;
+  padding: 0 4px 0 6px;
   height: 32px;
   font-size: 13px;
   color: var(--ink);
+  border-radius: var(--r-sm);
 }
+.field-inline .ui-select:hover { background: var(--surface-3); }
 .toggle.on {
   background: var(--accent-weak);
   color: var(--accent-ink);
@@ -813,16 +923,7 @@ li.muted:hover { background: transparent; }
 .bulk-count { font-size: 13px; font-weight: 600; }
 .bulk-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.2); }
 .bulk-move { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
-.bulk-move select {
-  margin: 0;
-  padding: 5px 28px 5px 10px;
-  background-color: rgba(255, 255, 255, 0.12);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 8px center;
-  background-size: 12px;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
+.bulk-move .ui-select { width: auto; min-width: 150px; margin: 0; padding: 5px 8px 5px 11px; }
 .bulk-bar .ghost { color: #d6ded8; border-color: rgba(255, 255, 255, 0.22); }
 .bulk-bar .ghost:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 .chip-title { overflow-wrap: anywhere; line-height: 1.4; }
@@ -961,19 +1062,19 @@ li.muted:hover { background: transparent; }
 }
 @keyframes drawer-in { from { transform: translateX(16px); opacity: 0.6; } to { transform: none; opacity: 1; } }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.status-select {
+.ui-select.status-select {
   margin: 0;
   width: auto;
-  padding: 5px 28px 5px 11px;
+  padding: 5px 10px 5px 11px;
   font-size: 12.5px;
   font-weight: 600;
   border-radius: 20px;
   background-color: var(--accent-weak);
-  background-position: right 9px center;
-  background-size: 12px;
   color: var(--accent-ink);
   border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
 }
+.ui-select.status-select:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.ui-select.status-select .ui-select-chev { color: var(--accent-ink); }
 .drawer-title {
   margin: 0 0 16px;
   font-size: 19px;
@@ -989,7 +1090,7 @@ li.muted:hover { background: transparent; }
 .drawer-fields { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
 .drawer-field { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
 .df-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); font-weight: 600; }
-.drawer-field select { margin: 0; }
+.drawer-field .ui-select { margin: 0; }
 .drawer-section { margin-bottom: 18px; }
 .drawer-section .df-label { margin-bottom: 7px; }
 .drawer-desc {
@@ -1013,7 +1114,7 @@ li.muted:hover { background: transparent; }
 .epic-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; }
 .epic-row:hover { background: transparent; }
 .epic-name { flex: 1; margin: 0; min-width: 120px; }
-.epic-status { margin: 0; width: auto; flex: none; }
+.epic-status { margin: 0; width: auto; flex: none; padding: 5px 9px 5px 10px; font-size: 12.5px; }
 .epic-create { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .epic-create input { flex: 1; margin: 0; }
 .epic-create button { flex: none; }
@@ -1161,7 +1262,7 @@ li.muted:hover { background: transparent; }
 .sprint-create input:not([type]) { flex: 1; min-width: 140px; margin: 0; }
 .sprint-create input[type="date"] { margin: 0; width: auto; flex: none; color: var(--muted); }
 .sprint-create button { flex: none; }
-.epic-programme { margin: 0; width: auto; flex: none; max-width: 140px; }
+.epic-programme { margin: 0; width: auto; flex: none; max-width: 150px; font-size: 12.5px; }
 
 /* Sprint history velocity bars */
 .velocity-bars {

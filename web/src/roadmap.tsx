@@ -9,16 +9,17 @@ import { useToast } from "./toast";
 import { msg } from "./util";
 import { t, tn } from "./i18n";
 import { EPIC_COLORS, swatch, fmtRange } from "./board";
+import { Select } from "./ui";
 
 type Programme = components["schemas"]["Programme"];
 type RoadmapEpic = components["schemas"]["RoadmapEpic"];
 
 const COLOR_KEYS = Object.keys(EPIC_COLORS);
 // Labels are English keys; translated at render via t(st.label).
-const PROG_STATUS: { key: string; label: string }[] = [
-  { key: "planned", label: "Planned" },
-  { key: "active", label: "Active" },
-  { key: "done", label: "Done" },
+const PROG_STATUS: { key: string; label: string; dot: string }[] = [
+  { key: "planned", label: "Planned", dot: "#64748b" },
+  { key: "active", label: "Active", dot: "#2b86d6" },
+  { key: "done", label: "Done", dot: "#1f9d6b" },
 ];
 
 function pct(done: number, total: number) {
@@ -180,17 +181,13 @@ export function RoadmapView({
                     update(p, { name: e.target.value })
                   }
                 />
-                <select
+                <Select
                   className="epic-status"
                   value={p.status}
-                  onChange={(e) => update(p, { status: e.target.value })}
-                >
-                  {PROG_STATUS.map((st) => (
-                    <option key={st.key} value={st.key}>
-                      {t(st.label)}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel={t("Status")}
+                  onChange={(v) => update(p, { status: v })}
+                  options={PROG_STATUS.map((st) => ({ value: st.key, label: t(st.label), dot: st.dot }))}
+                />
                 <button className="ghost chip-x" title={t("Delete programme")} onClick={() => remove(p)}>
                   <Icon name="trash" size={14} />
                 </button>
