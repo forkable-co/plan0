@@ -209,6 +209,19 @@ code {
 .side-empty { padding: 6px 9px; color: var(--faint); font-size: 13px; }
 
 .side-foot { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
+.side-locale {
+  width: 100%;
+  margin: 2px 0 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: var(--r-sm);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.side-locale:hover { background: var(--surface-3); color: var(--ink); }
 .side-user {
   display: flex;
   align-items: center;
