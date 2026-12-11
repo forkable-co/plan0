@@ -29,6 +29,7 @@
   --r: 10px;
   --r-lg: 14px;
   --maxw: 1080px;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235f6b63' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
 @media (prefers-color-scheme: dark) {
@@ -54,6 +55,7 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.25);
     --shadow-md: 0 6px 22px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
     --shadow-lg: 0 16px 42px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ba69d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 
@@ -212,16 +214,18 @@ code {
 .side-locale {
   width: 100%;
   margin: 2px 0 6px;
-  padding: 6px 9px;
+  padding: 6px 28px 6px 9px;
   border: 1px solid var(--line);
-  background: var(--surface-2);
+  background-color: var(--surface-2);
+  background-position: right 9px center;
+  background-size: 13px;
   color: var(--muted);
   border-radius: var(--r-sm);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
-.side-locale:hover { background: var(--surface-3); color: var(--ink); }
+.side-locale:hover { background-color: var(--surface-3); color: var(--ink); }
 .side-user {
   display: flex;
   align-items: center;
@@ -379,7 +383,47 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--ring);
 }
-select { cursor: pointer; }
+select {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 32px;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
+}
+select::-ms-expand { display: none; }
+
+/* Date & time inputs: keep the box on-system with the rest, tame the picker icon */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  cursor: pointer;
+}
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.55;
+  border-radius: 4px;
+  padding: 2px;
+  transition: opacity 0.12s, background 0.12s;
+}
+input[type="date"]::-webkit-calendar-picker-indicator:hover,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover,
+input[type="time"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  background: var(--surface-3);
+}
+@media (prefers-color-scheme: dark) {
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.85);
+  }
+}
 
 .field { margin-bottom: 12px; }
 
@@ -616,9 +660,11 @@ li.muted:hover { background: transparent; }
 }
 .field-inline select {
   border: 0;
-  background: transparent;
+  background-color: transparent;
+  background-position: right 4px center;
+  background-size: 13px;
   margin: 0;
-  padding: 0 6px;
+  padding: 0 24px 0 8px;
   height: 32px;
   font-size: 13px;
   color: var(--ink);
@@ -769,8 +815,11 @@ li.muted:hover { background: transparent; }
 .bulk-move { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
 .bulk-move select {
   margin: 0;
-  padding: 5px 8px;
-  background: rgba(255, 255, 255, 0.12);
+  padding: 5px 28px 5px 10px;
+  background-color: rgba(255, 255, 255, 0.12);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 8px center;
+  background-size: 12px;
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
@@ -915,11 +964,13 @@ li.muted:hover { background: transparent; }
 .status-select {
   margin: 0;
   width: auto;
-  padding: 5px 10px;
+  padding: 5px 28px 5px 11px;
   font-size: 12.5px;
   font-weight: 600;
   border-radius: 20px;
-  background: var(--accent-weak);
+  background-color: var(--accent-weak);
+  background-position: right 9px center;
+  background-size: 12px;
   color: var(--accent-ink);
   border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
 }
