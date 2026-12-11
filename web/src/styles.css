@@ -2,79 +2,19 @@
    A calm, trustworthy collaboration UI. Brand-green accent, 8px spacing grid,
    soft elevation, works in light and dark. */
 
+/* Design-system tokens (colour, elevation, radius, fonts; light + dark) come
+   from the shared @0/tokens contract. plan0 uses its default "green" skin, so
+   it overrides none of them — only plan0's own app-layout tokens live below. */
+@import "@0/tokens/tokens.css";
+
 :root {
-  --bg: #f5f6f4;
-  --surface: #ffffff;
-  --surface-2: #fbfbf9;
-  --surface-3: #f1f2ef;
-  --ink: #16211c;
-  --muted: #5f6b63;
-  --faint: #8b948c;
-  --line: #e7e9e4;
-  --line-strong: #d7dad3;
-  --accent: #1f6f54;
-  --accent-hover: #1a5f48;
-  --accent-weak: #e8f1ec;
-  --accent-ink: #14543f;
-  --danger: #b4392b;
-  --danger-weak: #fbecea;
-  --warn: #9a6b12;
-  /* Semantic status + priority colours — seed of @0/tokens (see 0-contrib/docs/0-ui-design.md).
-     Intentionally meaning-fixed (neutral/active/done, low→urgent); a per-app skin may re-tune them. */
-  --status-neutral: #64748b;
-  --status-active: #2b86d6;
-  --status-done: #1f9d6b;
-  --prio-low: #64748b;
-  --prio-medium: #2b86d6;
-  --prio-high: #cf8a1a;
-  --prio-urgent: #d6456f;
-  --on-accent: #ffffff;
-  --ring: rgba(31, 111, 84, 0.28);
-  --shadow-xs: 0 1px 1px rgba(20, 30, 25, 0.04);
-  --shadow-sm: 0 1px 2px rgba(20, 30, 25, 0.05), 0 2px 6px rgba(20, 30, 25, 0.04);
-  --shadow-md: 0 6px 20px rgba(20, 30, 25, 0.09), 0 1px 3px rgba(20, 30, 25, 0.05);
-  --shadow-lg: 0 16px 40px rgba(20, 30, 25, 0.14), 0 2px 8px rgba(20, 30, 25, 0.06);
   --side: 264px;
-  --r-sm: 7px;
-  --r: 10px;
-  --r-lg: 14px;
   --maxw: 1080px;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235f6b63' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1310;
-    --surface: #161c18;
-    --surface-2: #131815;
-    --surface-3: #1d241f;
-    --ink: #e9ede9;
-    --muted: #9ba69d;
-    --faint: #717b73;
-    --line: #262d27;
-    --line-strong: #323a33;
-    --accent: #5ac79e;
-    --accent-hover: #6fd1ab;
-    --accent-weak: #17271f;
-    --accent-ink: #9fe6c9;
-    --danger: #e0695b;
-    --danger-weak: #2a1a18;
-    --warn: #d8a43e;
-    /* Status/priority lifted for dot legibility on dark surfaces; on-accent flips to dark ink
-       (white on the light-green dark-mode accent would fail contrast). */
-    --status-neutral: #8794a6;
-    --status-active: #4f9fe6;
-    --status-done: #3fc492;
-    --prio-low: #8794a6;
-    --prio-medium: #4f9fe6;
-    --prio-high: #e0a63e;
-    --prio-urgent: #e9728f;
-    --on-accent: #0e1310;
-    --ring: rgba(90, 199, 158, 0.3);
-    --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.25);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.25);
-    --shadow-md: 0 6px 22px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
-    --shadow-lg: 0 16px 42px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ba69d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   }
 }
@@ -85,8 +25,7 @@ html, body, #root { height: 100%; }
 
 body {
   margin: 0;
-  font: 14.5px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  font: 14.5px/1.55 var(--font-sans);
   -webkit-font-smoothing: antialiased;
   background: var(--bg);
   color: var(--ink);
@@ -105,7 +44,7 @@ h3 { font-size: 13px; margin: 0; }
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }
 code {
-  font: 12.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: 12.5px/1.4 var(--font-mono);
   background: var(--surface-3);
   border: 1px solid var(--line);
   padding: 1px 5px;
@@ -1849,7 +1788,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
   border-radius: var(--r-sm);
   padding: 9px 11px;
   margin: 8px 0;
-  font: 12.5px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  font: 12.5px/1.4 var(--font-mono);
 }
 
 /* ---------- Icon alignment in components ---------- */

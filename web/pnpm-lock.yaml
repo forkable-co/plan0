@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@0/tokens':
+        specifier: github:forkable-co/0-ui#86190f0e973e9cc7007c2bac1c9726e464cacbec&path:packages/tokens
+        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec#path:packages/tokens
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -77,6 +80,10 @@ importers:
         version: 8.4.2
 
 packages:
+
+  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec#path:packages/tokens':
+    resolution: {path: packages/tokens, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec}
+    version: 0.1.0
 
   '@babel/code-frame@7.29.17':
     resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
@@ -1133,6 +1140,8 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
+
+  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec#path:packages/tokens': {}
 
   '@babel/code-frame@7.29.17':
     dependencies:
