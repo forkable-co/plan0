@@ -17,9 +17,9 @@ type RoadmapEpic = components["schemas"]["RoadmapEpic"];
 const COLOR_KEYS = Object.keys(EPIC_COLORS);
 // Labels are English keys; translated at render via t(st.label).
 const PROG_STATUS: { key: string; label: string; dot: string }[] = [
-  { key: "planned", label: "Planned", dot: "#64748b" },
-  { key: "active", label: "Active", dot: "#2b86d6" },
-  { key: "done", label: "Done", dot: "#1f9d6b" },
+  { key: "planned", label: "Planned", dot: "var(--status-neutral)" },
+  { key: "active", label: "Active", dot: "var(--status-active)" },
+  { key: "done", label: "Done", dot: "var(--status-done)" },
 ];
 
 function pct(done: number, total: number) {

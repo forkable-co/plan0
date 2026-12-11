@@ -34,9 +34,9 @@ type Burndown = components["schemas"]["Burndown"];
 // Labels are English keys, translated at the render site via t(…) so they
 // follow a locale change (module-level t() would freeze the import-time value).
 const COLUMNS: { key: string; label: string; dot: string }[] = [
-  { key: "todo", label: "To do", dot: "#64748b" },
-  { key: "doing", label: "Doing", dot: "#2b86d6" },
-  { key: "done", label: "Done", dot: "#1f9d6b" },
+  { key: "todo", label: "To do", dot: "var(--status-neutral)" },
+  { key: "doing", label: "Doing", dot: "var(--status-active)" },
+  { key: "done", label: "Done", dot: "var(--status-done)" },
 ];
 
 // Epic colour tokens → palette. `solid` is the dot/stripe, `soft` the chip
@@ -60,24 +60,24 @@ export function swatch(color?: string | null): Swatch {
 // Card priority 0..4. index 0 (none) shows no indicator.
 const PRIO: ({ label: string; color: string } | null)[] = [
   null,
-  { label: "Low", color: "#64748b" },
-  { label: "Medium", color: "#2b86d6" },
-  { label: "High", color: "#cf8a1a" },
-  { label: "Urgent", color: "#d6456f" },
+  { label: "Low", color: "var(--prio-low)" },
+  { label: "Medium", color: "var(--prio-medium)" },
+  { label: "High", color: "var(--prio-high)" },
+  { label: "Urgent", color: "var(--prio-urgent)" },
 ];
 const prioCmp = (a: Card, b: Card) =>
   (b.priority ?? 0) - (a.priority ?? 0) || a.position - b.position;
 
 const EPIC_STATUS: { key: string; label: string; dot: string }[] = [
-  { key: "planned", label: "Planned", dot: "#64748b" },
-  { key: "active", label: "Active", dot: "#2b86d6" },
-  { key: "done", label: "Done", dot: "#1f9d6b" },
+  { key: "planned", label: "Planned", dot: "var(--status-neutral)" },
+  { key: "active", label: "Active", dot: "var(--status-active)" },
+  { key: "done", label: "Done", dot: "var(--status-done)" },
 ];
 
 const SPRINT_STATUS: { key: string; label: string; dot: string }[] = [
-  { key: "upcoming", label: "Upcoming", dot: "#64748b" },
-  { key: "active", label: "Active", dot: "#2b86d6" },
-  { key: "completed", label: "Completed", dot: "#1f9d6b" },
+  { key: "upcoming", label: "Upcoming", dot: "var(--status-neutral)" },
+  { key: "active", label: "Active", dot: "var(--status-active)" },
+  { key: "completed", label: "Completed", dot: "var(--status-done)" },
 ];
 
 export function fmtRange(a?: string | null, b?: string | null): string {
