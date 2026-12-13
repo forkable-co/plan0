@@ -2,4 +2,3 @@ node_modules
 dist
 *.local
 src/i18n/generated
-i18n/template.tsv
