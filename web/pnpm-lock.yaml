@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@0/i18n':
+        specifier: github:forkable-co/0-ui#4256b076567f47433123680fae914eea40a8850d&path:packages/i18n
+        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d#path:packages/i18n
       '@0/tokens':
         specifier: github:forkable-co/0-ui#86190f0e973e9cc7007c2bac1c9726e464cacbec&path:packages/tokens
         version: https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec#path:packages/tokens
@@ -80,6 +83,10 @@ importers:
         version: 8.4.2
 
 packages:
+
+  '@0/i18n@https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d#path:packages/i18n':
+    resolution: {path: packages/i18n, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d}
+    version: 0.1.0
 
   '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec#path:packages/tokens':
     resolution: {path: packages/tokens, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec}
@@ -1140,6 +1147,8 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
+
+  '@0/i18n@https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d#path:packages/i18n': {}
 
   '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/86190f0e973e9cc7007c2bac1c9726e464cacbec#path:packages/tokens': {}
 

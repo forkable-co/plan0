@@ -1,155 +1,101 @@
 #!/usr/bin/env node
-// Compile + validate plan0's TSV catalogs (craft-i18n format) into per-locale
-// JSON the runtime loads. Run by `pnpm build` and `pnpm dev`; a bad row exits
-// non-zero, so CI (`pnpm build`) is the catalog gate. `--check` validates
-// without writing.
+// Embed the shared 0-i18n catalogs into the SPA at build time.
 //
-// Catalogs: web/i18n/<locale>/common.tsv and web/i18n/<locale>/plan0.tsv
-// Output:   web/src/i18n/generated/<locale>.json  (+ locales.json index)
+// Catalog DATA lives in the 0-i18n repo (not here). This reads $ZERO_I18N_DIR
+// (a 0-i18n checkout) and emits one code-split chunk per locale — the raw
+// common + plan0 TSV — plus a locales.json index. The @0/i18n runtime parses
+// and looks them up. Validation is 0-i18n's CI; this only embeds.
 //
-// Format (one string per line, TAB-separated):
-//   context <TAB> English source <TAB> translation
-// context: "" (plain), a label (homograph), or @plural / @id / @msg.
+//   ZERO_I18N_DIR=../0-i18n node scripts/i18n-build.mjs
+//
+// Unset (or no locales/): English-only build — emits an empty index and no
+// chunks, and the app shows the English keys. A locale is embedded only if it
+// has plan0's own catalog (locales/<locale>/plan0.tsv), so we never offer a
+// language that has only shared strings. Region locales also embed their base.
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SRC_DIR = join(WEB, "i18n");
 const OUT_DIR = join(WEB, "src", "i18n", "generated");
+const APP = "plan0";
 const CHECK = process.argv.includes("--check");
-const SEP = "\u0000"; // composite-key separator: context \0 source
-const CLDR_ORDER = ["zero", "one", "two", "few", "many", "other"];
-const ESCAPE_RE = /\\(?![nt\\])/; // a backslash not part of \n \t \\
 
-const errors = [];
-const fail = (file, line, msg) => errors.push(`${file}:${line}: ${msg}`);
-
-/** Placeholders {name} in a column, as a sorted set-string for comparison. */
-function placeholders(s) {
-  return [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-}
-const sameSet = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-
-/** CLDR plural categories a locale uses, in CLDR order. */
-function pluralCats(locale) {
-  const used = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
-  return CLDR_ORDER.filter((c) => used.includes(c));
+// $ZERO_I18N_DIR, else a sibling ../0-i18n checkout for convenience, else none.
+function resolveDir() {
+  if (process.env.ZERO_I18N_DIR) return process.env.ZERO_I18N_DIR;
+  const sibling = join(WEB, "..", "..", "0-i18n");
+  return existsSync(join(sibling, "locales")) ? sibling : null;
 }
 
-function parseRow(raw) {
-  // returns {context, source, translation} or null for comment/blank
-  const line = raw.replace(/\r$/, "").replace(/^﻿/, "");
-  if (line === "" || line.startsWith("#")) return null;
-  const cols = line.split("\t");
-  return { cols };
+function read(path) {
+  return existsSync(path) ? readFileSync(path, "utf8") : "";
 }
 
-/** Parse + validate one catalog file; returns Map(key -> value) for merging. */
-function loadCatalog(file, locale, app) {
-  const text = readFileSync(file, "utf8");
-  const rows = new Map();
-  const seen = new Set();
-  let hasLangName = false;
-  text.split("\n").forEach((raw, i) => {
-    const ln = i + 1;
-    const parsed = parseRow(raw);
-    if (!parsed) return;
-    const { cols } = parsed;
-    if (cols.length !== 3) return fail(file, ln, `expected 3 TAB columns, got ${cols.length}`);
-    const [context, source, translation] = cols;
-    const key = context + SEP + source;
-    if (seen.has(key)) return fail(file, ln, `duplicate (context, source): "${context}" / "${source}"`);
-    seen.add(key);
-    if (translation === "") return fail(file, ln, `empty translation — omit the row to show English`);
-    for (const c of [source, translation]) if (ESCAPE_RE.test(c)) return fail(file, ln, `invalid escape (only \\n \\t \\\\)`);
-
-    if (context === "@id") {
-      if (source === "language.name") hasLangName = true;
-      rows.set(key, translation);
-      return;
+/** The `@id\tlanguage.name\t<name>` value from either catalog, or the code. */
+function languageName(common, app, locale) {
+  for (const tsv of [app, common]) {
+    for (const line of tsv.split("\n")) {
+      const c = line.split("\t");
+      if (c[0] === "@id" && c[1] === "language.name" && c[2]) return c[2];
     }
-    if (context === "@plural") {
-      const srcForms = source.split("|");
-      if (srcForms.length !== 2) return fail(file, ln, `@plural source must be "one|other"`);
-      if (!sameSet(placeholders(srcForms[0]), placeholders(srcForms[1])))
-        return fail(file, ln, `@plural source forms must share placeholders`);
-      const cats = pluralCats(locale);
-      const forms = translation.split("|");
-      if (forms.length !== cats.length)
-        return fail(file, ln, `@plural needs ${cats.length} forms for "${locale}" (${cats.join(", ")}), got ${forms.length}`);
-      const want = placeholders(srcForms[1]);
-      for (const f of forms) if (!sameSet(placeholders(f), want)) return fail(file, ln, `@plural form "${f}" placeholders must match source`);
-      rows.set(key, Object.fromEntries(cats.map((c, k) => [c, forms[k]])));
-      return;
-    }
-    // plain, label, or @msg: placeholder + ellipsis parity
-    if (!sameSet(placeholders(source), placeholders(translation)))
-      return fail(file, ln, `placeholders must match between source and translation`);
-    if (source.endsWith("…") !== translation.endsWith("…")) return fail(file, ln, `trailing "…" must match`);
-    rows.set(key, translation);
-  });
-  return { rows, hasLangName, app };
+  }
+  return locale;
+}
+
+/** (locale, commonTsv, appTsv) tuples for a locale, plus its base when regional. */
+function embeddedFor(localesDir, locale) {
+  const tuples = [];
+  const add = (loc) => {
+    const common = read(join(localesDir, loc, "common.tsv"));
+    const app = read(join(localesDir, loc, `${APP}.tsv`));
+    tuples.push([loc, common, app]);
+  };
+  add(locale);
+  const dash = locale.lastIndexOf("-");
+  if (dash > 0) {
+    const last = locale.slice(dash + 1);
+    const isRegion = /^[a-z]{2}$/.test(last) || /^[0-9]{3}$/.test(last);
+    const base = locale.slice(0, dash);
+    if (isRegion && existsSync(join(localesDir, base))) add(base);
+  }
+  return tuples;
 }
 
 function build() {
-  if (!existsSync(SRC_DIR)) {
-    if (!CHECK) {
-      mkdirSync(join(OUT_DIR, "catalogs"), { recursive: true });
-      writeFileSync(join(OUT_DIR, "locales.json"), "[]\n");
-    }
-    console.log("i18n: no web/i18n/ catalogs — English-only build.");
-    return;
-  }
-  const locales = readdirSync(SRC_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && !d.name.startsWith("."))
-    .map((d) => d.name);
+  const dir = resolveDir();
+  const localesDir = dir && join(dir, "locales");
+  const index = [];
+  const chunks = {}; // locale -> { embedded }
 
-  const index = []; // { locale, name }
-  const output = {}; // locale -> merged map
-
-  for (const locale of locales) {
-    if (!/^[a-z]{2,3}(-[a-z0-9]+)*$/.test(locale)) fail(locale, 0, `locale dir must be lowercase BCP-47`);
-    const dir = join(SRC_DIR, locale);
-    const common = existsSync(join(dir, "common.tsv")) ? loadCatalog(join(dir, "common.tsv"), locale, "common") : null;
-    const app = existsSync(join(dir, "plan0.tsv")) ? loadCatalog(join(dir, "plan0.tsv"), locale, "plan0") : null;
-    // merge: common first, app overrides.
-    const merged = new Map(common?.rows ?? []);
-    if (app) {
-      for (const [k, v] of app.rows) {
-        if (common?.rows.has(k) && JSON.stringify(common.rows.get(k)) === JSON.stringify(v))
-          fail(join(dir, "plan0.tsv"), 0, `override equals common row (changes nothing): ${k.replace(SEP, " / ")}`);
-        merged.set(k, v);
-      }
+  if (localesDir && existsSync(localesDir)) {
+    for (const entry of readdirSync(localesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const locale = entry.name;
+      // Offer a locale only if it has plan0's own catalog.
+      if (!existsSync(join(localesDir, locale, `${APP}.tsv`))) continue;
+      const embedded = embeddedFor(localesDir, locale);
+      const [, common, app] = embedded[0];
+      index.push({ locale, name: languageName(common, app, locale) });
+      chunks[locale] = { embedded };
     }
-    // offer a locale only if it has plan0's own catalog (craft parity)
-    if (!app) {
-      console.log(`i18n: ${locale} has no plan0.tsv — not offered.`);
-      continue;
-    }
-    if (!(common?.hasLangName || app?.hasLangName)) fail(locale, 0, `missing @id language.name row`);
-    const name = merged.get("@id" + SEP + "language.name") || locale;
-    index.push({ locale, name });
-    output[locale] = Object.fromEntries(merged);
   }
 
-  if (errors.length) {
-    console.error(`\ni18n: ${errors.length} catalog error(s):`);
-    for (const e of errors) console.error("  " + e);
-    process.exit(1);
-  }
   if (CHECK) {
-    console.log(`i18n: ${index.length} locale(s) valid.`);
+    console.log(`i18n: ${index.length} locale(s) from ${dir ?? "(no ZERO_I18N_DIR — English-only)"}.`);
     return;
   }
+
   rmSync(OUT_DIR, { recursive: true, force: true });
   mkdirSync(join(OUT_DIR, "catalogs"), { recursive: true });
-  // Catalogs live in a subdir so the runtime's import.meta.glob matches only
-  // them, never the statically-imported locales.json index.
-  for (const { locale } of index) writeFileSync(join(OUT_DIR, "catalogs", `${locale}.json`), JSON.stringify(output[locale]) + "\n");
+  for (const { locale } of index) {
+    writeFileSync(join(OUT_DIR, "catalogs", `${locale}.json`), JSON.stringify(chunks[locale]) + "\n");
+  }
   writeFileSync(join(OUT_DIR, "locales.json"), JSON.stringify(index, null, 2) + "\n");
-  console.log(`i18n: wrote ${index.length} locale(s): ${index.map((i) => i.locale).join(", ") || "(none)"}`);
+
+  const where = dir ? `from ${dir}` : "English-only (set ZERO_I18N_DIR to embed translations)";
+  console.log(`i18n: wrote ${index.length} locale(s) ${where}: ${index.map((i) => i.locale).join(", ") || "(none)"}`);
 }
 
 build();
