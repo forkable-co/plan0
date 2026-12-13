@@ -9,14 +9,14 @@ importers:
   .:
     dependencies:
       '@0/i18n':
-        specifier: github:forkable-co/0-ui#4256b076567f47433123680fae914eea40a8850d&path:packages/i18n
-        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d#path:packages/i18n
+        specifier: github:forkable-co/0-ui#b1ada7e8869ecf52ce4093a76c2c4228245f2e47&path:packages/i18n
+        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/i18n
       '@0/tokens':
-        specifier: github:forkable-co/0-ui#9e9a35535c70049a0d41451c0b5e2ee5a26ec163&path:packages/tokens
-        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/tokens
+        specifier: github:forkable-co/0-ui#b1ada7e8869ecf52ce4093a76c2c4228245f2e47&path:packages/tokens
+        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens
       '@0/ui':
-        specifier: github:forkable-co/0-ui#9e9a35535c70049a0d41451c0b5e2ee5a26ec163&path:packages/ui
-        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/ui(@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/tokens)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: github:forkable-co/0-ui#b1ada7e8869ecf52ce4093a76c2c4228245f2e47&path:packages/ui
+        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/ui(@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -87,16 +87,16 @@ importers:
 
 packages:
 
-  '@0/i18n@https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d#path:packages/i18n':
-    resolution: {path: packages/i18n, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d}
+  '@0/i18n@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/i18n':
+    resolution: {path: packages/i18n, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47}
     version: 0.1.0
 
-  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/tokens':
-    resolution: {path: packages/tokens, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163}
+  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens':
+    resolution: {path: packages/tokens, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47}
     version: 0.3.0
 
-  '@0/ui@https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/ui':
-    resolution: {path: packages/ui, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163}
+  '@0/ui@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/ui':
+    resolution: {path: packages/ui, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47}
     version: 0.1.0
     peerDependencies:
       '@0/tokens': '*'
@@ -1198,13 +1198,13 @@ packages:
 
 snapshots:
 
-  '@0/i18n@https://codeload.github.com/forkable-co/0-ui/tar.gz/4256b076567f47433123680fae914eea40a8850d#path:packages/i18n': {}
+  '@0/i18n@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/i18n': {}
 
-  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/tokens': {}
+  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens': {}
 
-  '@0/ui@https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/ui(@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/tokens)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@0/ui@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/ui(@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@0/tokens': https://codeload.github.com/forkable-co/0-ui/tar.gz/9e9a35535c70049a0d41451c0b5e2ee5a26ec163#path:packages/tokens
+      '@0/tokens': https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens
       '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
