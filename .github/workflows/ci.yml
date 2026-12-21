@@ -15,6 +15,14 @@ concurrency:
 jobs:
   backend:
     uses: forkable-co/0-common-actions/.github/workflows/rust-ci.yml@main
+    with:
+      # Without these the shared workflow defaults to the `app` database, but
+      # db/init/01-app-role.sql grants on `plan0` → "database plan0 does not
+      # exist". Match the app's NOSUPERUSER role so RLS is enforced.
+      db_user: plan0
+      db_password: plan0
+      db_name: plan0
+      database_url: "postgres://plan0_app:plan0_app@localhost:5432/plan0"
 
   web:
     uses: forkable-co/0-common-actions/.github/workflows/web-ci.yml@main
