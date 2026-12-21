@@ -5,9 +5,24 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a PR branch cancels its older, now-stale run (the saving on
+# active branches); every push to main keeps its own run_id group so main builds
+# always run to completion for the record.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     uses: forkable-co/0-common-actions/.github/workflows/rust-ci.yml@main
+    with:
+      # Without these the shared workflow defaults to the `app` database, but
+      # db/init/01-app-role.sql grants on `plan0` → "database plan0 does not
+      # exist". Match the app's NOSUPERUSER role so RLS is enforced.
+      db_user: plan0
+      db_password: plan0
+      db_name: plan0
+      database_url: "postgres://plan0_app:plan0_app@localhost:5432/plan0"
 
   web:
     uses: forkable-co/0-common-actions/.github/workflows/web-ci.yml@main
