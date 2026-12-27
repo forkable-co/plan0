@@ -3,9 +3,9 @@
    soft elevation, works in light and dark. */
 
 /* Design-system tokens (colour, elevation, radius, fonts; light + dark) come
-   from the shared @0/tokens contract. plan0 uses its default "green" skin, so
+   from the shared @forkable-co/tokens contract. plan0 uses its default "green" skin, so
    it overrides none of them — only plan0's own app-layout tokens live below. */
-@import "@0/tokens/tokens.css";
+@import "@forkable-co/tokens/tokens.css";
 
 :root {
   --side: 264px;

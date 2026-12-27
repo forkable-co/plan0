@@ -11,15 +11,15 @@ importers:
       '@0/i18n':
         specifier: github:forkable-co/0-ui#b1ada7e8869ecf52ce4093a76c2c4228245f2e47&path:packages/i18n
         version: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/i18n
-      '@0/tokens':
-        specifier: github:forkable-co/0-ui#b1ada7e8869ecf52ce4093a76c2c4228245f2e47&path:packages/tokens
-        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens
-      '@0/ui':
-        specifier: github:forkable-co/0-ui#b1ada7e8869ecf52ce4093a76c2c4228245f2e47&path:packages/ui
-        version: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/ui(@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@forkable-co/tokens':
+        specifier: ^0.3.1
+        version: 0.3.1
+      '@forkable-co/ui':
+        specifier: ^0.8.0
+        version: 0.8.0(@forkable-co/tokens@0.3.1)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tiptap/core':
         specifier: 3.35.2
         version: 3.35.2(@tiptap/pm@3.35.2)
@@ -91,18 +91,6 @@ packages:
     resolution: {path: packages/i18n, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47}
     version: 0.1.0
 
-  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens':
-    resolution: {path: packages/tokens, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47}
-    version: 0.3.0
-
-  '@0/ui@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/ui':
-    resolution: {path: packages/ui, tarball: https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47}
-    version: 0.1.0
-    peerDependencies:
-      '@0/tokens': '*'
-      react: '>=19'
-      react-dom: '>=19'
-
   '@babel/code-frame@7.29.17':
     resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
     engines: {node: '>=6.9.0'}
@@ -171,6 +159,16 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@forkable-co/tokens@0.3.1':
+    resolution: {integrity: sha512-MDWwwc6n04p3aTwBu7flzagpoC+lB8c670O4QAPbCjxDCDfGktxKOLJcDM8NHxSp1uLY5v8arhGXwef2Yy9RKg==}
+
+  '@forkable-co/ui@0.8.0':
+    resolution: {integrity: sha512-afZ6274huExfGu9buXhZtTjYvlhaisVN2mdIrmlOV0WT1s6KiTxiwfmRdmEiFqzQTHOb7RDyGrsTo9dAsGkZfA==}
+    peerDependencies:
+      '@forkable-co/tokens': '>=0.3.0'
+      react: '>=19'
+      react-dom: '>=19'
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
@@ -767,6 +765,15 @@ packages:
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
 
+  lucide-react@1.96.0:
+    resolution: {integrity: sha512-ctA7nWIg+xWPGZZDZbvoQuwelmaE0jFLu4NDujKRCLvIH49gV7K/IC0ed+B45YeKo3Gxkd7cEnbups/9k07hhw==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   markdown-it-task-lists@2.1.1:
     resolution: {integrity: sha512-TxFAc76Jnhb2OUu+n3yz9RMu4CwGfaT788br6HhEDlvWfdeJcLUsxk1Hgw2yJio0OXsxv7pyIPmvECY7bMbluA==}
 
@@ -1200,19 +1207,6 @@ snapshots:
 
   '@0/i18n@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/i18n': {}
 
-  '@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens': {}
-
-  '@0/ui@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/ui(@0/tokens@https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@0/tokens': https://codeload.github.com/forkable-co/0-ui/tar.gz/b1ada7e8869ecf52ce4093a76c2c4228245f2e47#path:packages/tokens
-      '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-    transitivePeerDependencies:
-      - '@date-fns/tz'
-      - '@types/react'
-      - date-fns
-
   '@babel/code-frame@7.29.17':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.17
@@ -1280,6 +1274,20 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@forkable-co/tokens@0.3.1': {}
+
+  '@forkable-co/ui@0.8.0(@forkable-co/tokens@0.3.1)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@forkable-co/tokens': 0.3.1
+      lucide-react: 1.96.0(@types/react@19.3.3)(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@date-fns/tz'
+      - '@types/react'
+      - date-fns
 
   '@oxc-project/types@0.161.0': {}
 
@@ -1788,6 +1796,12 @@ snapshots:
   linkifyjs@4.4.0: {}
 
   longest-streak@3.1.0: {}
+
+  lucide-react@1.96.0(@types/react@19.3.3)(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.3
 
   markdown-it-task-lists@2.1.1: {}
 
