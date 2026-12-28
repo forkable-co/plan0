@@ -82,7 +82,7 @@ function AuthShell({ children }: { children: ReactNode }) {
           <span className="brand-mark">
             <Icon name="branch" size={17} />
           </span>{" "}
-          plan0
+          plan0 {/* i18n-ignore: brand wordmark */}
         </div>
         <div className="auth-tag">
           {t("Planning & collaboration for mission-driven teams")}
@@ -371,7 +371,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           <span className="brand-mark">
             <Icon name="branch" size={17} />
           </span>{" "}
-          plan0
+          plan0 {/* i18n-ignore: brand wordmark */}
         </button>
         <form className="side-search" onSubmit={doSearch}>
           <span className="srch-ic">
@@ -1444,7 +1444,7 @@ function TokensPanel() {
       </h2>
       <p className="muted">
         {t("Personal tokens for scripts and integrations. Send as")}{" "}
-        <code>Authorization: Bearer &lt;token&gt;</code>
+        <code>Authorization: Bearer &lt;token&gt;</code> {/* i18n-ignore: API syntax */}
         {t(". They act as you, with your permissions.")}
       </p>
       {fresh && (
