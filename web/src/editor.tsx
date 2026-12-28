@@ -116,7 +116,7 @@ function Toolbar({
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => chain().toggleHeading({ level }).run()}
     >
-      H{level}
+      {t("H{level}", { level })}
     </button>
   );
 
