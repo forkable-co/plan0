@@ -45,6 +45,21 @@ spec:
                 secretKeyRef:
                   name: {{ include "plan0.fullname" . }}
                   key: DATABASE_URL
+            {{- if or .Values.id0.jwksUrl .Values.id0.jwks }}
+            # Accept id0 (shared sign-in) tokens, validated against the provider's
+            # (Keycloak) JWKS. Unset → plan0 runs its own password login only.
+            {{- if .Values.id0.jwksUrl }}
+            - name: ID0_JWKS_URL
+              value: {{ .Values.id0.jwksUrl | quote }}
+            {{- else }}
+            - name: ID0_JWKS_JSON
+              value: {{ .Values.id0.jwks | quote }}
+            {{- end }}
+            - name: ID0_ISSUER
+              value: {{ .Values.id0.issuer | quote }}
+            - name: ID0_AUDIENCE
+              value: {{ .Values.id0.audience | quote }}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /health

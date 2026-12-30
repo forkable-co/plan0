@@ -78,6 +78,12 @@ pub fn build_router(
     let router = Router::new()
         .route("/health", get(health))
         .route("/api-docs/openapi.json", get(openapi_json))
+        // Shared sign-in (id0). `/enter?token=` validates an id0 token, establishes
+        // the session and redirects into the app (the gateway's iframe entry point);
+        // `/v1/suite` serves the signed-in user's cross-product context to the shell.
+        // Both no-op unless id0 is configured.
+        .route("/enter", get(crate::id0::enter))
+        .route("/v1/suite", get(crate::id0::suite))
         .route("/v1/auth/logout", post(auth::logout))
         .route("/v1/auth/me", get(auth::me))
         .route("/v1/spaces", get(spaces::list_spaces).post(spaces::create_space))
@@ -177,6 +183,10 @@ pub fn build_router(
         // Resolve an `Authorization: Bearer` API token into a request-scoped
         // identity that `require_user` honours (no effect on session requests).
         .layer(axum::middleware::from_fn_with_state(state.clone(), tokens::bearer_auth))
+        // id0 (shared sign-in): when configured, validate an id0 bearer token and
+        // establish the session. Additive — an absent/invalid token passes through
+        // and password-session auth still applies. No-op unless id0 is configured.
+        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::id0::bearer_auth))
         .with_state(state)
         .layer(sessions)
         // Global body cap; the upload route overrides it with a larger limit.
@@ -248,6 +258,7 @@ mod tests {
                 from: "plan0 <noreply@forkable.co>".parse().unwrap(),
                 base_url: "http://localhost:8080".into(),
             },
+            id0: None,
         };
         let router = build_router(state, sessions, 25 * 1024 * 1024, false);
         let mut server = TestServer::new(router.clone());
@@ -389,6 +400,7 @@ mod tests {
                 from: "plan0 <noreply@forkable.co>".parse().unwrap(),
                 base_url: "http://localhost:8080".into(),
             },
+            id0: None,
         };
 
         let router = build_router(state, sessions, 25 * 1024 * 1024, false);
@@ -1083,6 +1095,7 @@ mod tests {
                 from: "plan0 <noreply@forkable.co>".parse().unwrap(),
                 base_url: "http://localhost:8080".into(),
             },
+            id0: None,
         };
         let server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, true));
 
@@ -1126,6 +1139,7 @@ mod tests {
                 from: "plan0 <noreply@forkable.co>".parse().unwrap(),
                 base_url: "http://localhost:8080".into(),
             },
+            id0: None,
         };
         // Rate limiting disabled: isolate the lockout behaviour from the IP limiter.
         let mut server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, false));

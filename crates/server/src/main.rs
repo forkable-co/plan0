@@ -12,6 +12,7 @@ mod error;
 mod export;
 mod grants;
 mod groups;
+mod id0;
 mod invitations;
 mod members;
 mod openapi;
@@ -54,6 +55,10 @@ pub struct AppState {
     pub mailer: crate::email::Mailer,
     /// Instance email sender defaults; tenants override name/reply-to.
     pub email_cfg: crate::email::EmailConfig,
+    /// When set, plan0 also accepts id0-issued bearer tokens (validated against
+    /// id0's JWKS). `None` → password login only. The `id0::bearer_auth`
+    /// middleware uses this; password-session auth is unchanged.
+    pub id0: Option<std::sync::Arc<id0::Verifier>>,
 }
 
 #[tokio::main]
@@ -88,7 +93,24 @@ async fn main() -> anyhow::Result<()> {
     let mailer = email::Mailer::from_env()?;
     let email_cfg = email::EmailConfig::from_env()?;
     let sessions = routes::session_layer(&pool, cfg.secure_cookies).await?;
-    let state = AppState { pool, authz, store, mailer, email_cfg };
+
+    // id0 (shared sign-in): when configured, build the JWKS verifier once at
+    // startup so plan0 ALSO accepts id0 bearer tokens. Off by default — password
+    // login only. (Fetches ID0_JWKS_URL now, so a bad URL fails fast at boot.)
+    let id0 = match &cfg.id0 {
+        Some(c) => {
+            let v = id0::Verifier::from_config(c).await?;
+            tracing::info!("id0 client enabled: accepting id0 bearer tokens");
+            Some(std::sync::Arc::new(v))
+        }
+        None => {
+            tracing::info!(
+                "id0 client disabled (neither ID0_JWKS_URL nor ID0_JWKS_JSON set): password login only"
+            );
+            None
+        }
+    };
+    let state = AppState { pool, authz, store, mailer, email_cfg, id0 };
 
     // HTTP metrics (request count + latency histograms), exposed at /metrics
     // for Prometheus. The reverse proxy only forwards /v1 and /api-docs, so

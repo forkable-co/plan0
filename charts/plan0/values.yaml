@@ -68,11 +68,17 @@ persistence:
   mountPath: /data
 
 # --- Shared identity (id0) ------------------------------------------------------
-# plan0 does not yet validate id0 (Keycloak) JWKS tokens — it authenticates with
-# its own session + bearer-token model. Running it behind the suite gateway for a
-# single shared sign-in needs the server-side JWKS work (tracked separately); once
-# that lands this is where the umbrella chart will wire id0's JWKS URL. Until then
-# plan0 deploys with its own login, and the gateway can reverse-proxy it.
+# When part of a forkable suite behind id0, set `jwksUrl` to id0's published JWKS so
+# plan0 ALSO accepts id0 bearer tokens (shared sign-in). Leave empty for a standalone
+# plan0 with its own password login. The umbrella chart wires this for you.
+id0:
+  # Prefer jwksUrl — fetched at startup, no paste. e.g.
+  #   https://id.example.org/realms/forkable/protocol/openid-connect/certs
+  jwksUrl: ""
+  # Or paste the JWKS JSON inline (used only when jwksUrl is empty).
+  jwks: ""
+  issuer: id0
+  audience: 0-suite
 
 # Extra env for the server. See the plan0 config (crates/server/src/config.rs):
 #   DATABASE_URL, BIND_ADDR and STORAGE_LOCAL_PATH are set by the chart.
