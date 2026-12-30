@@ -7,7 +7,10 @@
 # --- Stage 1: build the web SPA --------------------------------------------------
 FROM node:22-alpine AS web
 WORKDIR /app
-RUN corepack enable && apk add --no-cache git
+# Pin pnpm@10 (as the other suite apps do). Bare `corepack enable` would use a
+# newer pnpm whose supply-chain default (minimumReleaseAge) rejects a just-published
+# dependency and fails the build; pnpm@10 installs it fine.
+RUN corepack enable && corepack prepare pnpm@10 --activate && apk add --no-cache git
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
