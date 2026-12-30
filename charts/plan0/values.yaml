@@ -1,0 +1,99 @@
+# Default values for plan0.
+
+image:
+  repository: ghcr.io/forkable-co/plan0
+  # tag defaults to the chart's appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# NOTE: plan0 keeps local attachments on a ReadWriteOnce volume (see
+# persistence), so keep replicaCount: 1 unless you move storage to S3
+# (STORAGE_BACKEND=s3) and front it with a shared session store.
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: plan0.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+# --- Database -------------------------------------------------------------------
+# plan0 MUST connect as a NOSUPERUSER role or Postgres RLS (tenant isolation) is
+# silently bypassed.
+postgresql:
+  # Bundle a single-instance Postgres in the release (turnkey self-host). Set to
+  # false and use externalDatabase for production / managed Postgres.
+  enabled: true
+  image: postgres:18
+  # Superuser used only to bootstrap + create the app role (not by plan0 itself).
+  superuserPassword: ""   # REQUIRED when enabled (no default — it's a secret)
+  database: plan0
+  # The NOSUPERUSER role plan0 connects as (created by the init script).
+  appUser: plan0_app
+  appPassword: ""         # REQUIRED when enabled (no default — it's a secret)
+  storage:
+    size: 8Gi
+    storageClassName: ""
+
+externalDatabase:
+  # Used when postgresql.enabled is false. Point at a NOSUPERUSER role.
+  # e.g. postgres://plan0_app:...@db.example.org:5432/plan0
+  url: ""
+
+# --- Attachment storage ---------------------------------------------------------
+# The local backend keeps uploaded attachments on disk. We mount a PVC at
+# /data and point STORAGE_LOCAL_PATH at it. For multi-replica / HA, switch to
+# STORAGE_BACKEND=s3 (set the S3_* env below) and you can drop this volume.
+persistence:
+  enabled: true
+  size: 8Gi
+  storageClassName: ""
+  mountPath: /data
+
+# --- Shared identity (id0) ------------------------------------------------------
+# plan0 does not yet validate id0 (Keycloak) JWKS tokens — it authenticates with
+# its own session + bearer-token model. Running it behind the suite gateway for a
+# single shared sign-in needs the server-side JWKS work (tracked separately); once
+# that lands this is where the umbrella chart will wire id0's JWKS URL. Until then
+# plan0 deploys with its own login, and the gateway can reverse-proxy it.
+
+# Extra env for the server. See the plan0 config (crates/server/src/config.rs):
+#   DATABASE_URL, BIND_ADDR and STORAGE_LOCAL_PATH are set by the chart.
+# Behind the suite gateway (which terminates TLS and rate-limits), set
+# SECURE_COOKIES=true and RATE_LIMIT=false.
+env:
+  DB_MAX_CONNECTIONS: "10"
+  STORAGE_BACKEND: "local"
+  # SECURE_COOKIES: "true"
+  # RATE_LIMIT: "false"
+
+podSecurityContext:
+  fsGroup: 10001
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

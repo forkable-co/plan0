@@ -1,0 +1,18 @@
+apiVersion: v2
+name: plan0
+description: Multi-tenant, self-hostable planning & prep workspace — server-side (Rust · Axum · Postgres+RLS) with tenant isolation and per-IP rate limiting, ready to sit behind the suite gateway. Part of the 0-suite.
+type: application
+# version (chart) and appVersion (image tag) are set at release time to the
+# plan0 version (see .github/workflows/release.yml).
+version: 0.0.0
+appVersion: "0.0.0"
+home: https://github.com/forkable-co/plan0
+sources:
+  - https://github.com/forkable-co/plan0
+keywords:
+  - planning
+  - preparedness
+  - multi-tenant
+  - self-hosted
+maintainers:
+  - name: forkable-co
