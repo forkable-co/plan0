@@ -117,7 +117,7 @@ async fn main() -> anyhow::Result<()> {
     // /metrics is reachable only inside the deployment (scrape it internally).
     let (prometheus_layer, metric_handle) = PrometheusMetricLayer::pair();
 
-    let app = routes::build_router(state, sessions, cfg.max_upload_bytes, cfg.rate_limit)
+    let app = routes::build_router(state, sessions, cfg.max_upload_bytes, cfg.rate_limit, &cfg.web_dist)
         .route(
             "/metrics",
             get(move || {
