@@ -11,6 +11,7 @@ import { RoadmapView } from "./roadmap";
 import { msg, initialsOf } from "./util";
 import { t, LocalePicker } from "./i18n";
 import { Select } from "./ui";
+import { SuiteHeader, type SuiteApp } from "@forkable-co/ui";
 
 type Space = components["schemas"]["Space"];
 type Page = components["schemas"]["Page"];
@@ -32,6 +33,24 @@ type TokenInfo = components["schemas"]["TokenInfo"];
 function inviteTokenFromUrl(): string | null {
   const m = window.location.pathname.match(/^\/invite\/([^/]+)/);
   return m ? decodeURIComponent(m[1]) : null;
+}
+
+/** The suite products this deployment can reach, for the launcher. plan0's SPA is
+ *  served at the root, so its own entry is "/". An umbrella/suite deploy populates
+ *  the siblings from id0 entitlements (a follow-up — see the platform identity docs). */
+const APPS: SuiteApp[] = [{ key: "plan0", name: "plan0", href: "/" }];
+
+// plan0's wordmark for the suite strip: the branch house-mark badge + the product
+// name — the same brand treatment plan0 uses on its sign-in screen and sidebar.
+function Wordmark() {
+  return (
+    <span className="suite-wordmark">
+      <span className="brand-mark">
+        <Icon name="branch" size={15} />
+      </span>{" "}
+      plan0 {/* i18n-ignore: brand wordmark */}
+    </span>
+  );
 }
 
 export function App() {
@@ -319,13 +338,17 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
 
   const [view, setView] = useState<"home" | "settings" | "roadmap">("home");
   const [meName, setMeName] = useState("");
+  const [meEmail, setMeEmail] = useState("");
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
 
   useEffect(() => {
     api.GET("/v1/members").then(({ data }) => {
       const m = data?.find((x) => x.user_id === me.user_id);
-      if (m) setMeName(m.display_name || m.email);
+      if (m) {
+        setMeName(m.display_name || m.email);
+        setMeEmail(m.email);
+      }
     });
   }, [me.user_id]);
 
@@ -356,22 +379,41 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     setResults([]);
   }
 
+  // When the gateway loads plan0 in its iframe, the gateway already provides the
+  // suite chrome — suppress our own SuiteHeader there to avoid a doubled shell
+  // (matches the other suite apps). Standalone plan0 shows it.
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
+
   return (
-    <div className="app">
+    <div className={"app-shell" + (embedded ? " embedded" : "")}>
+      {!embedded && (
+        <SuiteHeader
+          product=""
+          brand={<Wordmark />}
+          apps={APPS}
+          current="plan0"
+          user={{ name: meName || t("Signed in"), email: meEmail || undefined }}
+          onSignOut={logout}
+        />
+      )}
+      <div className="app">
       <aside className="sidebar">
         <button
           type="button"
-          className="side-brand"
+          className={
+            "side-item side-home" +
+            (!selected && view === "home" ? " active" : "")
+          }
           title={t("Go to all spaces")}
           onClick={() => {
             setSelected(null);
             setView("home");
           }}
         >
-          <span className="brand-mark">
-            <Icon name="branch" size={17} />
-          </span>{" "}
-          plan0 {/* i18n-ignore: brand wordmark */}
+          <span className="side-item-ic">
+            <Icon name="grid" size={15} />
+          </span>
+          <span className="side-item-tx">{t("All spaces")}</span>
         </button>
         <form className="side-search" onSubmit={doSearch}>
           <span className="srch-ic">
@@ -522,6 +564,7 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
           </>
         )}
       </main>
+      </div>
     </div>
   );
 }

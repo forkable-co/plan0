@@ -71,25 +71,32 @@ code {
   gap: 4px;
 }
 
-.side-brand {
-  display: flex;
+/* ---------- Suite header (shared suite chrome) ---------- */
+/* The suite strip is a full-width top bar above the sidebar + main, pinned so the
+   launcher / account stay reachable; the sidebar + topbar tuck in beneath it. */
+.app-shell { min-height: 100vh; }
+.app-shell > .ui-suitehead { position: sticky; top: 0; z-index: 60; }
+.app-shell > .app { min-height: calc(100vh - 48px); }
+.app-shell .topbar { top: 48px; }
+/* Embedded in the gateway iframe: no suite strip, so no 48px offset. */
+.app-shell.embedded > .app { min-height: 100vh; }
+.app-shell.embedded .topbar { top: 0; }
+/* plan0's wordmark in the strip: the brand-mark badge + the product name. */
+.suite-wordmark {
+  display: inline-flex;
   align-items: center;
   gap: 9px;
-  width: 100%;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  padding: 6px 8px 10px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  border-radius: var(--r);
 }
-.side-brand:hover { color: var(--accent-ink); }
+/* The sidebar's "All spaces" home item (the brand now lives in the suite strip). */
+.side-home { font-weight: 600; margin-bottom: 6px; }
+
+@media (min-width: 821px) {
+  .app-shell .sidebar { height: calc(100vh - 48px); top: 48px; }
+  .app-shell.embedded .sidebar { height: 100vh; top: 0; }
+}
 .brand-mark {
   display: inline-grid;
   place-items: center;
