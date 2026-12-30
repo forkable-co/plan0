@@ -379,16 +379,23 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
     setResults([]);
   }
 
+  // When the gateway loads plan0 in its iframe, the gateway already provides the
+  // suite chrome — suppress our own SuiteHeader there to avoid a doubled shell
+  // (matches the other suite apps). Standalone plan0 shows it.
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
+
   return (
-    <div className="app-shell">
-      <SuiteHeader
-        product=""
-        brand={<Wordmark />}
-        apps={APPS}
-        current="plan0"
-        user={{ name: meName || t("Signed in"), email: meEmail || undefined }}
-        onSignOut={logout}
-      />
+    <div className={"app-shell" + (embedded ? " embedded" : "")}>
+      {!embedded && (
+        <SuiteHeader
+          product=""
+          brand={<Wordmark />}
+          apps={APPS}
+          current="plan0"
+          user={{ name: meName || t("Signed in"), email: meEmail || undefined }}
+          onSignOut={logout}
+        />
+      )}
       <div className="app">
       <aside className="sidebar">
         <button

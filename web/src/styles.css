@@ -78,6 +78,9 @@ code {
 .app-shell > .ui-suitehead { position: sticky; top: 0; z-index: 60; }
 .app-shell > .app { min-height: calc(100vh - 48px); }
 .app-shell .topbar { top: 48px; }
+/* Embedded in the gateway iframe: no suite strip, so no 48px offset. */
+.app-shell.embedded > .app { min-height: 100vh; }
+.app-shell.embedded .topbar { top: 0; }
 /* plan0's wordmark in the strip: the brand-mark badge + the product name. */
 .suite-wordmark {
   display: inline-flex;
@@ -92,6 +95,7 @@ code {
 
 @media (min-width: 821px) {
   .app-shell .sidebar { height: calc(100vh - 48px); top: 48px; }
+  .app-shell.embedded .sidebar { height: 100vh; top: 0; }
 }
 .brand-mark {
   display: inline-grid;
