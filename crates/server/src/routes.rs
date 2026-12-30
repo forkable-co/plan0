@@ -2,8 +2,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{StatusCode, Uri};
+use axum::response::{Html, IntoResponse};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use tower_http::services::ServeDir;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use governor::middleware::NoOpMiddleware;
@@ -46,7 +49,31 @@ pub fn build_router(
     sessions: SessionManagerLayer<PostgresStore>,
     max_upload_bytes: usize,
     rate_limit: bool,
+    web_dist: &str,
 ) -> Router {
+    // The built SPA: real files under /assets/* are served from disk; any other
+    // non-API path serves index.html (200) so the app boots and routes client-side.
+    // index.html is read once at startup; if the frontend isn't built it is absent
+    // and non-API paths 404, leaving the API unaffected. API prefixes always 404
+    // when unmatched (never masked by the SPA shell).
+    let index_html = std::fs::read_to_string(format!("{web_dist}/index.html")).ok();
+    let spa_fallback = move |uri: Uri| {
+        let html = index_html.clone();
+        async move {
+            let p = uri.path();
+            let is_api = p.starts_with("/v1")
+                || p.starts_with("/api-docs")
+                || p.starts_with("/metrics")
+                || p == "/health"
+                || p == "/enter";
+            match html {
+                Some(h) if !is_api => Html(h).into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+    };
+    let assets_dir = format!("{web_dist}/assets");
+
     // Attachment upload accepts a large raw body; every other route keeps a
     // tight 1 MiB default (applied globally below).
     let upload = post(attachments::upload_attachment)
@@ -180,6 +207,9 @@ pub fn build_router(
             get(grants::list_grants).post(grants::grant).delete(grants::revoke),
         )
         .merge(sensitive)
+        // The built web SPA: hashed assets from disk, everything else → index.html.
+        .nest_service("/assets", ServeDir::new(assets_dir))
+        .fallback(spa_fallback)
         // Resolve an `Authorization: Bearer` API token into a request-scoped
         // identity that `require_user` honours (no effect on session requests).
         .layer(axum::middleware::from_fn_with_state(state.clone(), tokens::bearer_auth))
@@ -260,7 +290,7 @@ mod tests {
             },
             id0: None,
         };
-        let router = build_router(state, sessions, 25 * 1024 * 1024, false);
+        let router = build_router(state, sessions, 25 * 1024 * 1024, false, "web/dist");
         let mut server = TestServer::new(router.clone());
         server.save_cookies();
         let email = format!("a-{}@example.test", Uuid::new_v4());
@@ -403,7 +433,7 @@ mod tests {
             id0: None,
         };
 
-        let router = build_router(state, sessions, 25 * 1024 * 1024, false);
+        let router = build_router(state, sessions, 25 * 1024 * 1024, false, "web/dist");
         let mut server = TestServer::new(router.clone());
         server.save_cookies();
 
@@ -1097,7 +1127,7 @@ mod tests {
             },
             id0: None,
         };
-        let server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, true));
+        let server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, true, "web/dist"));
 
         let mut statuses = Vec::new();
         for _ in 0..20 {
@@ -1142,7 +1172,7 @@ mod tests {
             id0: None,
         };
         // Rate limiting disabled: isolate the lockout behaviour from the IP limiter.
-        let mut server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, false));
+        let mut server = TestServer::new(build_router(state, sessions, 25 * 1024 * 1024, false, "web/dist"));
         server.save_cookies();
 
         // A fresh, unique account (unique email keeps the cross-tenant

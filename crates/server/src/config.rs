@@ -2,6 +2,9 @@
 pub struct Config {
     pub database_url: String,
     pub bind_addr: String,
+    /// Directory of the built web SPA to serve (index.html + assets/). Default
+    /// `web/dist`; the container image sets it to the baked-in copy.
+    pub web_dist: String,
     pub db_max_connections: u32,
     /// Mark session cookies Secure (HTTPS-only). Enable in production.
     pub secure_cookies: bool,
@@ -37,6 +40,7 @@ impl Config {
             database_url: std::env::var("DATABASE_URL")
                 .map_err(|_| anyhow::anyhow!("DATABASE_URL must be set"))?,
             bind_addr: std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".into()),
+            web_dist: std::env::var("WEB_DIST").unwrap_or_else(|_| "web/dist".into()),
             db_max_connections: std::env::var("DB_MAX_CONNECTIONS")
                 .ok()
                 .and_then(|v| v.parse().ok())

@@ -24,7 +24,7 @@ sha2 = "0.11.0"
 slug = "0.1.6"
 sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "uuid"] }
 tokio = { version = "1.54.1", features = ["full"] }
-tower-http = { version = "0.7.1", features = ["compression-full", "limit", "set-header", "timeout", "trace"] }
+tower-http = { version = "0.7.1", features = ["compression-full", "fs", "limit", "set-header", "timeout", "trace"] }
 tower-sessions = "0.15.0"
 tower-sessions-sqlx-store = { version = "0.16", features = ["postgres"] }
 tower_governor = { version = "0.8.0", default-features = false, features = ["axum"] }
