@@ -10,6 +10,25 @@ pub struct Config {
     /// Per-IP rate limiting. Default on; disable behind a gateway that already
     /// rate-limits (`RATE_LIMIT=false`).
     pub rate_limit: bool,
+    /// id0 (shared sign-in) client config, when configured. `None` → plan0 runs
+    /// its own password login only; `Some` → it ALSO accepts id0 bearer tokens.
+    pub id0: Option<Id0Config>,
+}
+
+/// Config for accepting id0 identity tokens. plan0 validates them against the
+/// provider's JWKS — either a URL to fetch at startup (`ID0_JWKS_URL`, e.g.
+/// `https://id.example.org/realms/forkable/protocol/openid-connect/certs`), or the
+/// JWKS pasted inline (`ID0_JWKS_JSON`). The URL is preferred: no paste, and it
+/// tracks key material. Present only when one of the two is set.
+pub struct Id0Config {
+    /// The JWKS as JSON, if configured inline.
+    pub jwks_json: Option<String>,
+    /// The JWKS URL to fetch at startup, if configured.
+    pub jwks_url: Option<String>,
+    /// Expected token issuer (`ID0_ISSUER`, default `id0`).
+    pub issuer: String,
+    /// Expected token audience (`ID0_AUDIENCE`, default `0-suite`).
+    pub audience: String,
 }
 
 impl Config {
@@ -32,6 +51,16 @@ impl Config {
             rate_limit: std::env::var("RATE_LIMIT")
                 .map(|v| !(v == "false" || v == "0"))
                 .unwrap_or(true),
+            id0: {
+                let jwks_json = std::env::var("ID0_JWKS_JSON").ok().filter(|s| !s.is_empty());
+                let jwks_url = std::env::var("ID0_JWKS_URL").ok().filter(|s| !s.is_empty());
+                (jwks_json.is_some() || jwks_url.is_some()).then(|| Id0Config {
+                    jwks_json,
+                    jwks_url,
+                    issuer: std::env::var("ID0_ISSUER").unwrap_or_else(|_| "id0".into()),
+                    audience: std::env::var("ID0_AUDIENCE").unwrap_or_else(|_| "0-suite".into()),
+                })
+            },
         })
     }
 }

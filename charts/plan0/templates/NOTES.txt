@@ -19,7 +19,12 @@ Reach the app:
   then open http://localhost:{{ .Values.service.port }}/
 {{- end }}
 
-Identity: plan0 currently runs its own session + bearer-token login. Shared
-suite sign-in (id0 / Keycloak JWKS) needs the server-side token validation that
-is tracked separately; until it lands, front plan0 with the gateway as a reverse
-proxy rather than a single-sign-on launcher.
+Identity:
+{{- if or .Values.id0.jwksUrl .Values.id0.jwks }}
+  Shared suite sign-in is ON — plan0 accepts id0 (Keycloak) bearer tokens validated
+  against the configured JWKS, in addition to its own password login. The gateway can
+  launch it with /enter?token=.
+{{- else }}
+  plan0 runs its own password login. For shared suite sign-in, set id0.jwksUrl (or
+  id0.jwks) to id0's JWKS — the umbrella chart wires this for you.
+{{- end }}
