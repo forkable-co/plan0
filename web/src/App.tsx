@@ -478,7 +478,8 @@ function Workspace({ me, onLogout }: { me: Auth; onLogout: () => void }) {
             </span>
             <span className="side-item-tx">{t("Settings")}</span>
           </button>
-          <LocalePicker className="side-locale" />
+          {/* Standalone only: the suite shell owns the account chrome + language setting. */}
+          {!embedded && <LocalePicker className="side-locale" />}
           <div className="side-user">
             <div className="side-user-ava">{initialsOf(meName || "U")}</div>
             <div className="side-user-meta">

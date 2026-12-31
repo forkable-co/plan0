@@ -20,6 +20,33 @@ spec:
     spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- $i18n := (.Values.global).i18n | default dict }}
+      {{- $catTag := $i18n.ref | default .Values.i18n.catalog.tag }}
+      {{- $locales := $i18n.locales | default .Values.i18n.locales }}
+      {{- if $catTag }}
+      # Central serving: extract this install's enabled locales from the 0-i18n
+      # catalog image into the shared i18n volume before the server starts. No
+      # catalogs are baked into the plan0 image; adding a locale is a tag/value
+      # bump, not a rebuild. Omitting locales => every locale the image carries.
+      initContainers:
+        - name: i18n-catalogs
+          image: "{{ $i18n.image | default .Values.i18n.catalog.repository }}:{{ $catTag }}"
+          imagePullPolicy: {{ .Values.i18n.catalog.pullPolicy }}
+          args:
+            - --app
+            - plan0
+            - --out
+            - /i18n
+            {{- with $locales }}
+            - --locales
+            - {{ join "," . }}
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: i18n
+              mountPath: /i18n
+      {{- end }}
       containers:
         - name: plan0
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
@@ -32,6 +59,10 @@ spec:
           env:
             - name: BIND_ADDR
               value: "0.0.0.0:8080"
+            {{- if $catTag }}
+            - name: I18N_DIR
+              value: /app/i18n
+            {{- end }}
             {{- if .Values.persistence.enabled }}
             - name: STORAGE_LOCAL_PATH
               value: "{{ .Values.persistence.mountPath }}/attachments"
@@ -39,6 +70,10 @@ spec:
             {{- range $k, $v := .Values.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}
+            {{- end }}
+            {{- with $locales }}
+            - name: SUITE_LOCALES
+              value: {{ join "," . | quote }}
             {{- end }}
             - name: DATABASE_URL
               valueFrom:
@@ -77,6 +112,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if $catTag }}
+            - name: i18n
+              mountPath: /app/i18n
+              readOnly: true
+            {{- end }}
             {{- if .Values.persistence.enabled }}
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
@@ -84,6 +124,10 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if $catTag }}
+        - name: i18n
+          emptyDir: {}
+        {{- end }}
         {{- if .Values.persistence.enabled }}
         - name: data
           persistentVolumeClaim:
