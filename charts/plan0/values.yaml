@@ -106,6 +106,12 @@ env:
   # SECURE_COOKIES: "true"
   # RATE_LIMIT: "false"
 
+# Who may embed plan0 in an iframe. Empty → X-Frame-Options: DENY (standalone,
+# clickjacking-safe). The suite umbrella sets this to the shell origin (e.g.
+# "'self' https://suite.example.org") so the suite shell can frame plan0; it is
+# emitted as Content-Security-Policy: frame-ancestors <value>.
+frameAncestors: ""
+
 podSecurityContext:
   fsGroup: 10001
 securityContext:

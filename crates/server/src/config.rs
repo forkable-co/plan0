@@ -16,6 +16,11 @@ pub struct Config {
     /// id0 (shared sign-in) client config, when configured. `None` → plan0 runs
     /// its own password login only; `Some` → it ALSO accepts id0 bearer tokens.
     pub id0: Option<Id0Config>,
+    /// Who may frame plan0. When set (`FRAME_ANCESTORS`, e.g.
+    /// `'self' https://suite.example.org`), plan0 sends `Content-Security-Policy:
+    /// frame-ancestors <value>` so the suite shell can embed it in an iframe. Unset
+    /// ⇒ `X-Frame-Options: DENY`, the safe default for a standalone deployment.
+    pub frame_ancestors: Option<String>,
 }
 
 /// Config for accepting id0 identity tokens. plan0 validates them against the
@@ -65,6 +70,7 @@ impl Config {
                     audience: std::env::var("ID0_AUDIENCE").unwrap_or_else(|_| "0-suite".into()),
                 })
             },
+            frame_ancestors: std::env::var("FRAME_ANCESTORS").ok().filter(|s| !s.is_empty()),
         })
     }
 }
