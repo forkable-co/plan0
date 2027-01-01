@@ -75,6 +75,12 @@ spec:
             - name: SUITE_LOCALES
               value: {{ join "," . | quote }}
             {{- end }}
+            {{- with .Values.frameAncestors }}
+            # Who may frame plan0. Set by the suite umbrella to the shell origin so the
+            # suite can embed plan0 in its iframe; unset → X-Frame-Options: DENY.
+            - name: FRAME_ANCESTORS
+              value: {{ . | quote }}
+            {{- end }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

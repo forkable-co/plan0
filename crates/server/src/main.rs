@@ -117,6 +117,19 @@ async fn main() -> anyhow::Result<()> {
     // /metrics is reachable only inside the deployment (scrape it internally).
     let (prometheus_layer, metric_handle) = PrometheusMetricLayer::pair();
 
+    // Frame-embedding policy (see cfg.frame_ancestors): an allowlist needs CSP
+    // frame-ancestors; with none configured, fall back to X-Frame-Options: DENY.
+    let frame_layer = match cfg.frame_ancestors.as_deref().filter(|s| !s.is_empty()) {
+        Some(fa) => SetResponseHeaderLayer::overriding(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_str(&format!("frame-ancestors {fa}"))?,
+        ),
+        None => SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("x-frame-options"),
+            HeaderValue::from_static("DENY"),
+        ),
+    };
+
     let app = routes::build_router(state, sessions, cfg.max_upload_bytes, cfg.rate_limit, &cfg.web_dist)
         .route(
             "/metrics",
@@ -130,10 +143,11 @@ async fn main() -> anyhow::Result<()> {
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
         ))
-        .layer(SetResponseHeaderLayer::overriding(
-            HeaderName::from_static("x-frame-options"),
-            HeaderValue::from_static("DENY"),
-        ))
+        // Framing policy: standalone, deny all framing (clickjacking-safe). When the
+        // suite deploys plan0, it sets FRAME_ANCESTORS to the shell origin so only the
+        // shell may embed it — sent as CSP frame-ancestors (X-Frame-Options can't
+        // express an allowlist).
+        .layer(frame_layer)
         .layer(SetResponseHeaderLayer::overriding(
             header::REFERRER_POLICY,
             HeaderValue::from_static("no-referrer"),
